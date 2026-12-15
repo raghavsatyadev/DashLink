@@ -1,0 +1,111 @@
+package io.github.raghavsatyadev.dashlink.ui.editor
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import dev.nucleusframework.mediaplayer.VideoPlayerState
+import io.github.raghavsatyadev.dashlink.editor.CropAspect
+import io.github.raghavsatyadev.dashlink.editor.ExportState
+import io.github.raghavsatyadev.dashlink.editor.NormRect
+import io.github.raghavsatyadev.dashlink.editor.OverlayShape
+import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
+import io.github.raghavsatyadev.dashlink.sample.Clip
+import io.github.raghavsatyadev.dashlink.sample.SampleData
+import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
+import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
+import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
+import io.github.raghavsatyadev.dashlink.ui.companion.ClipSurface
+import io.github.raghavsatyadev.dashlink.ui.companion.PlayerControls
+import io.github.raghavsatyadev.dashlink.ui.companion.rememberClipPlayer
+
+/** Stateful editor: plays the original read-only and hands [onSaveCopy] the edit to render. */
+@Composable
+fun ClipEditorRoute(
+  clip: Clip,
+  state: ClipEditorState,
+  unavailableReason: String?,
+  onSaveCopy: () -> Unit,
+  onBack: () -> Unit,
+) {
+  val player = rememberClipPlayer(clip.localPath)
+  LaunchedEffect(player?.aspectRatio, player?.duration) {
+    player?.aspectRatio?.takeIf { it > 0f }?.let { state.sourceAspect = it }
+    player?.duration?.takeIf { it > 0.0 }?.let { state.durationMs = (it * 1000).toLong() }
+  }
+  ClipEditorScreen(clip, state, player, unavailableReason, onSaveCopy, onBack)
+}
+
+@Composable
+fun ClipEditorScreen(
+  clip: Clip,
+  state: ClipEditorState,
+  player: VideoPlayerState?,
+  unavailableReason: String?,
+  onSaveCopy: () -> Unit,
+  onBack: () -> Unit,
+) {
+  val positionMs = player?.let { state.ms(it.sliderPos / 1000f) } ?: state.ms(state.trim.start)
+  val busy = state.export is ExportState.Running
+  DashScaffold(
+    title = "Edit a copy",
+    subtitle = clip.title,
+    onBack = onBack,
+    bottomBar = { ActionBar("Save as new copy", onSaveCopy, primaryEnabled = !busy && unavailableReason == null && state.durationMs > 0) },
+  ) {
+    ClipSurface(player, "Original clip (read-only)") { EditorCanvas(state, positionMs) }
+    PlayerControls(player, state.trim.start) { state.trim = it.coerceAtMost(state.trim.endInclusive - 0.02f)..state.trim.endInclusive }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+      EditTool.entries.forEach { FilterChip(selected = state.tool == it, onClick = { state.tool = it }, label = { Text(it.label) }) }
+    }
+    when (state.tool) {
+      EditTool.Trim -> TrimPanel(state)
+      EditTool.Crop -> CropPanel(state)
+      EditTool.Overlay -> OverlayPanel(state)
+      EditTool.Export -> ExportPanel(state, clip.srtPath != null, unavailableReason)
+    }
+  }
+}
+
+@Composable
+private fun previewState(tool: EditTool, edit: ClipEditorState.() -> Unit = {}) =
+  remember { ClipEditorState(60_000).apply { this.tool = tool; trim = 0.1f..0.8f; edit() } }
+
+@Preview
+@Composable
+private fun EditorTrimLightPreview() =
+  DashPreview(dark = false) { ClipEditorScreen(SampleData.clips[1], previewState(EditTool.Trim), null, null, {}, {}) }
+
+@Preview
+@Composable
+private fun EditorCropDarkPreview() =
+  DashPreview(dark = true) {
+    ClipEditorScreen(SampleData.clips[1], previewState(EditTool.Crop) { aspect = CropAspect.Tall }, null, null, {}, {})
+  }
+
+@Preview
+@Composable
+private fun EditorShapesDarkPreview() =
+  DashPreview(dark = true) {
+    val state =
+      previewState(EditTool.Overlay) {
+        addOverlay(OverlayShape.Circle, OverlayStyle.Blur)
+        addOverlay(OverlayShape.Rectangle)
+        freeCrop = NormRect(0.05f, 0.1f, 0.95f, 0.9f)
+      }
+    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {})
+  }
+
+@Preview
+@Composable
+private fun EditorExportLightPreview() =
+  DashPreview(dark = false) {
+    val state = previewState(EditTool.Export) { export = ExportState.Running(0.42f) }
+    ClipEditorScreen(SampleData.clips[1].copy(srtPath = "seg.srt"), state, null, "ffmpeg isn't on PATH. Install it to export on this PC.", {}, {})
+  }

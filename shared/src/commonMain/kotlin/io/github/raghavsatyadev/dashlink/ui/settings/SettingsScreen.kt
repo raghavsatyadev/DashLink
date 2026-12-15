@@ -1,0 +1,151 @@
+package io.github.raghavsatyadev.dashlink.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.tooling.preview.Preview
+import io.github.raghavsatyadev.appkit.theme.AppThemeMode
+import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeSwitchRow
+import io.github.raghavsatyadev.dashlink.AppPlatform
+import io.github.raghavsatyadev.dashlink.AppRole
+import io.github.raghavsatyadev.dashlink.sync.SyncConfig
+import io.github.raghavsatyadev.dashlink.sync.SyncProvider
+import io.github.raghavsatyadev.dashlink.sync.SyncState
+import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
+import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
+import io.github.raghavsatyadev.dashlink.ui.common.SectionHeader
+import io.github.raghavsatyadev.dashlink.update.ApkPushState
+
+/** Everything the Settings screen shows; the route builds it from `AppPrefs`, `SyncController` and `ApkPushController`. */
+data class SettingsState(
+  val platform: AppPlatform,
+  val role: AppRole?,
+  val theme: AppThemeMode,
+  val sampleMode: Boolean,
+  val aaPreviewWhileDriving: Boolean = true,
+  val syncConfig: SyncConfig = SyncConfig(),
+  val syncState: SyncState = SyncState(),
+  val canPushApkUpdate: Boolean = false,
+  val apkPushState: ApkPushState = ApkPushState(),
+)
+
+class SettingsActions(
+  val onBack: () -> Unit = {},
+  val onRole: (AppRole) -> Unit = {},
+  val onTheme: (AppThemeMode) -> Unit = {},
+  val onSampleMode: (Boolean) -> Unit = {},
+  val onAaPreviewWhileDriving: (Boolean) -> Unit = {},
+  val onSaveSync: (SyncProvider, String, String, Boolean, String?) -> Unit = { _, _, _, _, _ -> },
+  val onClearSyncCredential: () -> Unit = {},
+  val onSyncNow: () -> Unit = {},
+  val onPushApkUpdate: () -> Unit = {},
+  val onDiagnostics: () -> Unit = {},
+  val onAbout: () -> Unit = {},
+)
+
+@Composable
+fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
+  val isClientMode = !state.platform.canBeDashcam || state.role != AppRole.Dashcam
+  DashScaffold(title = "Settings", onBack = actions.onBack) {
+    if (state.platform.canBeDashcam) {
+      SectionHeader("This phone is a")
+      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        AppRole.entries.forEachIndexed { i, r ->
+          SegmentedButton(
+            selected = state.role == r,
+            onClick = { actions.onRole(r) },
+            shape = SegmentedButtonDefaults.itemShape(i, AppRole.entries.size),
+          ) {
+            Text(r.label)
+          }
+        }
+      }
+      Text(
+        "Switching restarts setup for the new role. Recordings already on this phone stay put.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+      SectionHeader("Android Auto")
+      ListItem(
+        headlineContent = { Text("Show live preview while driving on Android Auto") },
+        supportingContent = { Text("Turn off to show a dark status-only HUD while moving") },
+        trailingContent = {
+          Switch(checked = state.aaPreviewWhileDriving, onCheckedChange = actions.onAaPreviewWhileDriving)
+        },
+      )
+    }
+    if (isClientMode) {
+      SelfHostedSyncSection(
+        config = state.syncConfig,
+        state = state.syncState,
+        onSave = actions.onSaveSync,
+        onClearCredential = actions.onClearSyncCredential,
+        onSyncNow = actions.onSyncNow,
+      )
+      if (state.canPushApkUpdate) {
+        SectionHeader("Dashcam updates")
+        ListItem(
+          headlineContent = { Text("Push APK update to Dashcam") },
+          supportingContent = {
+            Text(
+              state.apkPushState.message
+                ?: "Send a signed DashLink APK over Wi-Fi for silent installation on your Dashcam"
+            )
+          },
+          modifier = Modifier.clickable(enabled = !state.apkPushState.busy, onClick = actions.onPushApkUpdate),
+        )
+      }
+    }
+    SectionHeader("Look")
+    ExpressiveThemeSwitchRow(mode = state.theme, onModeChange = actions.onTheme)
+    SectionHeader("Try it")
+    ListItem(
+      headlineContent = { Text("Sample mode") },
+      supportingContent = { Text("Fake dashcams and clips, so you can look around without a second phone") },
+      trailingContent = { Switch(checked = state.sampleMode, onCheckedChange = actions.onSampleMode) },
+    )
+    SectionHeader("Help")
+    ListItem(
+      headlineContent = { Text("Diagnostics") },
+      supportingContent = { Text("Local crash logs and bug reports") },
+      modifier = Modifier.clickable(onClick = actions.onDiagnostics),
+    )
+    ListItem(
+      headlineContent = { Text("About") },
+      supportingContent = { Text("Version, privacy policy, updates") },
+      modifier = Modifier.clickable(onClick = actions.onAbout),
+    )
+  }
+}
+
+@Preview
+@Composable
+private fun SettingsAndroidLightPreview() =
+  DashPreview(dark = false) {
+    SettingsScreen(SettingsState(AppPlatform.Android, AppRole.Dashcam, AppThemeMode.LIGHT, false), SettingsActions())
+  }
+
+@Preview
+@Composable
+private fun SettingsClientDarkPreview() =
+  DashPreview(dark = true) {
+    SettingsScreen(
+      SettingsState(
+        platform = AppPlatform.Desktop,
+        role = AppRole.Companion,
+        theme = AppThemeMode.DARK,
+        sampleMode = true,
+        syncConfig = SyncConfig(SyncProvider.IMMICH, "https://photos.home.arpa", hasCredential = true),
+        canPushApkUpdate = true,
+      ),
+      SettingsActions(),
+    )
+  }

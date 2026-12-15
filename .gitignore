@@ -1,0 +1,18 @@
+# >>> agent-workflow project kit (scripts/link-project.sh) >>>
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
+/.agents/
+/.claude/
+/.gemini/
+/tmp/
+# <<< agent-workflow project kit <<<
+
+# Gradle / IDE
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
+local.properties
+secret.properties

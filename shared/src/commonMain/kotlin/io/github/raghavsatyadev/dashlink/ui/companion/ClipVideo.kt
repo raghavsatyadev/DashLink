@@ -1,0 +1,99 @@
+package io.github.raghavsatyadev.dashlink.ui.companion
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.dp
+import dev.nucleusframework.mediaplayer.InitialPlayerState
+import dev.nucleusframework.mediaplayer.SubtitleTrack
+import dev.nucleusframework.mediaplayer.VideoPlayerState
+import dev.nucleusframework.mediaplayer.VideoPlayerSurface
+import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
+import io.github.raghavsatyadev.dashlink.offload.localFileUri
+import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
+import io.github.raghavsatyadev.dashlink.ui.common.VideoPlaceholder
+
+/**
+ * A Nucleus Media Player for a local `.mp4`, or null in `@Preview`s, sample mode and for clips that
+ * are still only on the Dashcam (the caller then shows [VideoPlaceholder]).
+ */
+@Composable
+fun rememberClipPlayer(path: String?): VideoPlayerState? {
+  if (path == null || LocalInspectionMode.current) return null
+  val state = rememberVideoPlayerState()
+  LaunchedEffect(path) { state.openUri(localFileUri(path), InitialPlayerState.PAUSE) }
+  return state
+}
+
+/** Shows the sibling telemetry `.srt` as subtitles while [enabled]. */
+@Composable
+fun TelemetrySubtitles(player: VideoPlayerState?, srtPath: String?, enabled: Boolean) {
+  LaunchedEffect(player, srtPath, enabled) {
+    if (player == null) return@LaunchedEffect
+    if (enabled && srtPath != null) player.selectSubtitleTrack(SubtitleTrack("Telemetry", "en", localFileUri(srtPath)))
+    else player.disableSubtitles()
+  }
+}
+
+/** 16:9 video area: the player surface, or a placeholder with [label]. [overlay] draws on top of both. */
+@Composable
+fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+  if (player == null) {
+    VideoPlaceholder(label, modifier) { overlay() }
+    return
+  }
+  Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp))) {
+    VideoPlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+    overlay()
+    player.error?.let {
+      Text(
+        "Can't play this clip: $it",
+        color = MaterialTheme.colorScheme.error,
+        modifier = Modifier.align(Alignment.BottomStart),
+      )
+    }
+  }
+}
+
+/** Play/pause, a scrubber (0..1) and the time. Without a player it drives [fallbackPosition]. */
+@Composable
+fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbackSeek: (Float) -> Unit) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    IconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() }, enabled = player != null) {
+      Icon(if (player?.isPlaying == true) DashIcons.Pause else DashIcons.Play, contentDescription = if (player?.isPlaying == true) "Pause" else "Play")
+    }
+    Slider(
+      value = player?.let { it.sliderPos / 1000f } ?: fallbackPosition,
+      onValueChange = { v ->
+        if (player == null) onFallbackSeek(v)
+        else {
+          player.userDragging = true
+          player.sliderPos = v * 1000f
+        }
+      },
+      onValueChangeFinished = {
+        player?.let {
+          it.userDragging = false
+          it.seekTo(it.sliderPos)
+        }
+      },
+      modifier = Modifier.weight(1f),
+    )
+    if (player != null) Text("${player.positionText} / ${player.durationText}", style = MaterialTheme.typography.labelMedium)
+  }
+}

@@ -1,0 +1,187 @@
+package io.github.raghavsatyadev.dashlink.offload
+
+import io.github.raghavsatyadev.dashlink.link.DeleteEntry
+import io.github.raghavsatyadev.dashlink.link.DeleteSegmentsPayload
+import io.github.raghavsatyadev.dashlink.link.Dl1Stream
+import io.github.raghavsatyadev.dashlink.link.SegmentInfo
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+
+/**
+ * "Download All & Clear": pulls every closed segment (locked events first, then oldest -> newest),
+ * resumes mid-file drops chunk by chunk, verifies SHA-256 against the Dashcam's manifest, commits
+ * atomically to the [library], and only then asks the Dashcam to delete it in signed batches of 20.
+ * Locked clips are copied but stay on the Dashcam while [keepLocked] is on.
+ */
+class OffloadEngine(
+  private val links: OffloadLinkSource,
+  private val library: ClipLibrary,
+  private val scope: CoroutineScope,
+  keepLockedInitial: Boolean = true,
+  private val onKeepLockedChanged: (Boolean) -> Unit = {},
+) : OffloadController {
+  private val _state = MutableStateFlow(OffloadState())
+  override val state: StateFlow<OffloadState> = _state.asStateFlow()
+
+  private val _keepLocked = MutableStateFlow(keepLockedInitial)
+  override val keepLocked: StateFlow<Boolean> = _keepLocked.asStateFlow()
+
+  private val running = Mutex()
+  private var job: Job? = null
+
+  override fun setKeepLocked(keep: Boolean) {
+    _keepLocked.value = keep
+    onKeepLockedChanged(keep)
+  }
+
+  override fun library(): ClipLibrary = library
+
+  override fun startAll() {
+    if (job?.isActive == true) return
+    job = scope.launch { runOnce() }
+  }
+
+  override fun pause() {
+    job?.cancel()
+    job = null
+  }
+
+  /** Starts an offload each time [reachable] turns true (Desktop tray auto-offload). */
+  fun autoStart(reachable: Flow<Boolean>): Job =
+    scope.launch { reachable.distinctUntilChanged().filter { it }.collect { startAll() } }
+
+  /** One full pass; returns false when another pass is running or no Dashcam is reachable. */
+  suspend fun runOnce(): Boolean {
+    if (!running.tryLock()) return false
+    try {
+      val link = links.current()
+      if (link == null) {
+        _state.update { it.copy(running = false, message = "Connect to your Dashcam over Wi-Fi to offload clips") }
+        return false
+      }
+      _state.update { it.copy(running = true, message = "Checking ${link.dashcamName}…") }
+      val segments = link.listSegments()
+      _state.update { s -> s.copy(entries = segments.map { OffloadEntry(it, OffloadStatus.Queued) }, message = null) }
+      val pending = mutableListOf<DeleteEntry>()
+      for (seg in segments) {
+        currentCoroutineContext().ensureActive()
+        if (!fetchWithRetry(link.dashcamName, seg)) continue
+        val keepNow = _keepLocked.value
+        val deletable = seg.sha256Hex.isNotBlank() && (!seg.locked || !keepNow)
+        if (!deletable) {
+          mark(seg.id, OffloadStatus.KeptOnDashcam, 1f)
+          continue
+        }
+        mark(seg.id, OffloadStatus.Verified, 1f)
+        pending += DeleteEntry(seg.id, seg.sizeBytes, seg.sha256Hex)
+        if (pending.size == DeleteSegmentsPayload.MAX) flush(pending, _keepLocked.value)
+      }
+      flush(pending, _keepLocked.value)
+      val st = _state.value
+      _state.update { it.copy(message = "${st.done} of ${st.entries.size} clips saved and verified") }
+      return true
+    } catch (e: CancellationException) {
+      _state.update { it.copy(message = "Paused — resumes where it stopped") }
+      throw e
+    } catch (e: Exception) {
+      _state.update { it.copy(message = e.message ?: "Offload stopped") }
+      return false
+    } finally {
+      _state.update { it.copy(running = false) }
+      running.unlock()
+    }
+  }
+
+  /** Downloads + commits [seg], retrying dropped links from the last verified chunk. */
+  private suspend fun fetchWithRetry(dashcamName: String, seg: SegmentInfo): Boolean {
+    var lastError: Exception? = null
+    repeat(MAX_ATTEMPTS) { attempt ->
+      val link = links.current()
+      if (link == null) {
+        delay(RETRY_BASE_MS * (attempt + 1))
+        return@repeat
+      }
+      try {
+        fetch(link, dashcamName, seg)
+        return true
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        lastError = e
+        delay(RETRY_BASE_MS * (attempt + 1))
+      }
+    }
+    mark(seg.id, OffloadStatus.Failed, error = lastError?.message ?: "Dashcam not reachable")
+    return false
+  }
+
+  private suspend fun fetch(link: OffloadLink, dashcamName: String, seg: SegmentInfo) {
+    if (library.isCommitted(dashcamName, seg)) return
+    val count = (seg.sizeBytes + Dl1Stream.CHUNK - 1) / Dl1Stream.CHUNK
+    val part = library.openPart(dashcamName, seg)
+    try {
+      var next = part.resumeChunk
+      mark(seg.id, OffloadStatus.Downloading, next.toFloat() / count.coerceAtLeast(1))
+      var lastPct = -1
+      if (next < count) {
+        link.download(seg, next) { index, bytes ->
+          if (index != next) throw OffloadException("Chunk $index arrived out of order")
+          part.write(bytes)
+          next++
+          val pct = (next * 100 / count).toInt()
+          if (pct != lastPct) {
+            lastPct = pct
+            mark(seg.id, OffloadStatus.Downloading, pct / 100f)
+          }
+        }
+      }
+      if (next < count) throw OffloadException("Download ended early")
+      part.commit(seg.sha256Hex)
+    } finally {
+      part.close()
+    }
+  }
+
+  private suspend fun flush(pending: MutableList<DeleteEntry>, keepLocked: Boolean) {
+    if (pending.isEmpty()) return
+    val batch = pending.toList()
+    pending.clear()
+    val link = links.current() ?: return
+    try {
+      val res = link.deleteVerified(batch, allowLocked = !keepLocked)
+      res.deleted.forEach { mark(it, OffloadStatus.Cleared, 1f) }
+      if (res.freedBytes > 0) {
+        _state.update { it.copy(freedBytes = it.freedBytes + res.freedBytes, celebrations = it.celebrations + 1) }
+      }
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
+      // Clips stay Verified locally; the next pass sees them committed and retries the delete.
+      _state.update { it.copy(message = "Saved, but the Dashcam didn't clear them: ${e.message}") }
+    }
+  }
+
+  private fun mark(id: String, status: OffloadStatus, progress: Float = 0f, error: String? = null) {
+    _state.update { s ->
+      s.copy(entries = s.entries.map { if (it.segment.id == id) it.copy(status = status, progress = progress, error = error) else it })
+    }
+  }
+
+  private companion object {
+    const val MAX_ATTEMPTS = 4
+    const val RETRY_BASE_MS = 2_000L
+  }
+}

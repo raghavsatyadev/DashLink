@@ -1,0 +1,92 @@
+package io.github.raghavsatyadev.dashlink
+
+import io.github.raghavsatyadev.dashlink.editor.Media3Exporter
+import io.github.raghavsatyadev.dashlink.offload.AndroidOffload
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.navigation3.runtime.NavKey
+import io.github.raghavsatyadev.dashlink.nav.DashScanPair
+import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
+import io.github.raghavsatyadev.dashlink.pairing.LinkPermissions
+import io.github.raghavsatyadev.dashlink.pairing.QrScannerView
+import io.github.raghavsatyadev.dashlink.pairing.RepairHold
+import io.github.raghavsatyadev.dashlink.service.AndroidDashcamController
+import io.github.raghavsatyadev.dashlink.survival.AndroidDashSetupController
+import io.github.raghavsatyadev.dashlink.survival.OemSettingsIntents
+import io.github.raghavsatyadev.dashlink.sync.AndroidSync
+import io.github.raghavsatyadev.dashlink.update.AndroidApkPusher
+import kotlinx.coroutines.flow.MutableSharedFlow
+
+class MainActivity : ComponentActivity() {
+  // Registers a permission launcher, so it must exist before the activity reaches STARTED.
+  private val dashSetup by lazy { AndroidDashSetupController(this) }
+  private val dashcam by lazy { AndroidDashcamController(this) }
+  private val link by lazy { AndroidLink.get(this) }
+  private val linkPermissions = LinkPermissions(this) { link.onPermissionsChanged() }
+  private val apkPusher = if (BuildConfig.SELF_UPDATE_ENABLED) AndroidApkPusher(this) { link.controller } else null
+  private val navRequests = MutableSharedFlow<NavKey>(extraBufferCapacity = 1)
+  private val repairHold =
+    RepairHold(enabled = { (application as DashLinkApp).prefs.role.value == AppRole.Dashcam }) {
+      link.announcer.say(RepairHold.PROMPT)
+      navRequests.tryEmit(DashScanPair)
+    }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    // Before anything else: plays the splash, then swaps in the app theme.
+    installSplashScreen()
+    enableEdgeToEdge()
+    super.onCreate(savedInstanceState)
+    val app = application as DashLinkApp
+    dashSetup.refresh()
+    setContent {
+      // Tells the system when the first screen is up, so time to full display is measured.
+      var firstContent by remember { mutableStateOf(false) }
+      ReportDrawnWhen { firstContent }
+      App(
+        platform = AppPlatform.Android,
+        prefs = app.prefs,
+        versionName = BuildConfig.VERSION_NAME,
+        deviceVendor = OemSettingsIntents.detectedVendorLabel(),
+        openAppSettings = ::openAppSettings,
+        onFirstContent = { firstContent = true },
+        dashcam = dashcam,
+        dashSetup = dashSetup,
+        link = link.controller,
+        qrScanner = { modifier, onText -> QrScannerView(modifier, onText) },
+        requestLinkPermissions = linkPermissions::request,
+        offload = AndroidOffload.get(this),
+        exporter = Media3Exporter(this),
+        sync = AndroidSync.get(this),
+        apkPush = apkPusher,
+        navRequests = navRequests,
+      )
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    // Permissions or the default HOME app may have changed in system settings.
+    dashSetup.refresh()
+  }
+
+  override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
+    repairHold.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
+
+  override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = repairHold.onKeyUp(keyCode) || super.onKeyUp(keyCode, event)
+
+  private fun openAppSettings() {
+    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+  }
+}

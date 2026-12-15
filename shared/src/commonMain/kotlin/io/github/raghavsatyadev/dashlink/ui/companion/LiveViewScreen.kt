@@ -1,0 +1,87 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
+package io.github.raghavsatyadev.dashlink.ui.companion
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.dashlink.nav.CameraLens
+import io.github.raghavsatyadev.dashlink.sample.Dashcam
+import io.github.raghavsatyadev.dashlink.sample.SampleData
+import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
+import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
+import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
+import io.github.raghavsatyadev.dashlink.ui.common.LivePreviewSurface
+import io.github.raghavsatyadev.dashlink.ui.common.PhaseNote
+import io.github.raghavsatyadev.dashlink.ui.common.RecRed
+
+/** Low-latency preview from one lens; switching lenses swaps the stream, not the screen. */
+@Composable
+fun LiveViewScreen(
+  dashcam: Dashcam,
+  lens: CameraLens,
+  onLens: (CameraLens) -> Unit,
+  onSaveClip: () -> Unit,
+  onBack: () -> Unit,
+  liveFrame: ImageBitmap? = null,
+  statusNote: String? = null,
+) {
+  DashScaffold(
+    title = "Live",
+    subtitle = "${dashcam.name} · ${dashcam.transport.label}",
+    onBack = onBack,
+    bottomBar = { ActionBar("Save event", onSaveClip) },
+  ) {
+    LivePreviewSurface(liveFrame, "${lens.label} camera") {
+      Row(
+        Modifier.align(Alignment.TopStart).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+      ) {
+        Box(Modifier.size(8.dp).background(RecRed, CircleShape))
+        Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelLarge)
+      }
+    }
+    if (dashcam.lenses.size > 1) {
+      Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+        dashcam.lenses.forEach { l ->
+          ToggleButton(checked = l == lens, onCheckedChange = { onLens(l) }) { Text(l.label) }
+        }
+      }
+    }
+    val note =
+      statusNote
+        ?: if (liveFrame == null) {
+          "Waiting for encrypted live frames from ${dashcam.name}."
+        } else {
+          null
+        }
+    if (note != null) PhaseNote(note)
+  }
+}
+
+@Preview
+@Composable
+private fun LiveViewLightPreview() =
+  DashPreview(dark = false) { LiveViewScreen(SampleData.dashcams[0], CameraLens.Front, {}, {}, {}) }
+
+@Preview
+@Composable
+private fun LiveViewDarkPreview() =
+  DashPreview(dark = true) { LiveViewScreen(SampleData.dashcams[0], CameraLens.Cabin, {}, {}, {}) }
