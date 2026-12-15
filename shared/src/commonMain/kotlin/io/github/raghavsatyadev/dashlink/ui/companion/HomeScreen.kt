@@ -1,41 +1,51 @@
+@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+
 package io.github.raghavsatyadev.dashlink.ui.companion
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
 import io.github.raghavsatyadev.appkit.nav3.sharedContainer
+import io.github.raghavsatyadev.appkit.onboarding.DeviceLinkGraphic
+import io.github.raghavsatyadev.appkit.theme.AppThemeMode
+import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
+import io.github.raghavsatyadev.dashlink.CompanionPriority
+import io.github.raghavsatyadev.dashlink.sample.Clip
+import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.RecordingState
 import io.github.raghavsatyadev.dashlink.sample.SampleData
@@ -45,200 +55,223 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.SegmentedStorageBar
+import io.github.raghavsatyadev.dashlink.ui.common.StatusPill
 import io.github.raghavsatyadev.dashlink.ui.common.formatGb
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
+import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 
 /** Shared-element key: a dashcam card grows into its detail screen. */
 fun dashcamContainerKey(id: String) = "dashcam-card-$id"
 
-/** Client root: every paired Dashcam as an automotive instrument card. */
+/**
+ * De-convoluted Companion Home: focuses on the primary paired Dashcam Live Status Hero Card with
+ * ONE priority-tailored CTA ("Open Live View" / "Sync Clips", or "Pair Dashcam" when unpaired)
+ * plus a compact latest-clips strip.
+ */
 @Composable
 fun HomeScreen(
   dashcams: List<Dashcam>,
+  latestClips: List<Clip> = emptyList(),
+  priority: CompanionPriority = CompanionPriority.LiveView,
+  theme: AppThemeMode = AppThemeMode.DARK,
+  onTheme: (AppThemeMode) -> Unit = {},
   onOpen: (Dashcam) -> Unit,
   onLive: (Dashcam) -> Unit,
+  onSync: (Dashcam) -> Unit = onOpen,
+  onClip: (Clip) -> Unit = {},
+  onAllClips: (Dashcam) -> Unit = onOpen,
   onAdd: () -> Unit,
+  onTrySample: (() -> Unit)? = null,
   onSettings: () -> Unit,
 ) {
   DashScaffold(
-    title = "Dashcams",
+    title = "DashLink",
     onBack = null,
-    actions = { IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") } },
-    bottomBar = {
-      Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp), horizontalArrangement = Arrangement.End) {
-        ExtendedFloatingActionButton(
-          onClick = onAdd,
-          icon = { Icon(DashIcons.Add, contentDescription = null) },
-          text = { Text("Add dashcam", maxLines = 1, softWrap = false) },
-        )
-      }
+    actions = {
+      ExpressiveThemeToggleButton(mode = theme, onModeChange = onTheme)
+      IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
     },
   ) {
-    if (dashcams.isEmpty()) {
-      EmptyHomeCard()
+    val primary = dashcams.firstOrNull()
+    if (primary == null) {
+      UnpairedHeroCard(onAdd = onAdd, onTrySample = onTrySample)
+    } else {
+      PrimaryDashcamHeroCard(
+        dashcam = primary,
+        priority = priority,
+        onOpen = { onOpen(primary) },
+        onLive = { onLive(primary) },
+        onSync = { onSync(primary) },
+      )
+      if (latestClips.isNotEmpty()) {
+        LatestClipsStrip(
+          clips = latestClips.take(6),
+          onClip = onClip,
+          onAllClips = { onAllClips(primary) },
+        )
+      }
+      val others = dashcams.drop(1)
+      if (others.isNotEmpty()) {
+        Text(
+          "Other paired dashcams",
+          style = MaterialTheme.typography.titleSmall,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+        others.forEach { cam ->
+          SecondaryDashcamRow(dashcam = cam, onOpen = { onOpen(cam) })
+        }
+      }
+      OutlinedButton(
+        onClick = onAdd,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+      ) {
+        Icon(DashIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Pair another dashcam")
+      }
     }
-    dashcams.forEach { DashcamCard(it, onOpen = { onOpen(it) }, onLive = { onLive(it) }) }
   }
 }
 
 @Composable
-private fun EmptyHomeCard() {
-  InstrumentCard {
+private fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
+  InstrumentCard(shape = RoundedCornerShape(DefaultCardCorner)) {
     Column(
-      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
       horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(10.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      Box(
-        modifier =
-          Modifier.size(52.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(DashIcons.Videocam, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(26.dp))
-      }
+      DeviceLinkGraphic(Modifier.fillMaxWidth().height(132.dp))
       Text(
-        "No dashcams paired yet",
-        style = MaterialTheme.typography.titleLarge,
+        "Pair your windshield dashcam",
+        style = MaterialTheme.typography.headlineSmall,
         fontWeight = FontWeight.SemiBold,
         textAlign = TextAlign.Center,
       )
       Text(
-        "Pair an old phone in about a minute. Once mounted on the windshield, it reconnects automatically without touch.",
+        "Connect an old phone once via QR. After that it reconnects automatically over Wi-Fi or BLE.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
       )
+      Button(
+        onClick = onAdd,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+      ) {
+        Icon(DashIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text("Pair Dashcam", style = MaterialTheme.typography.titleSmall)
+      }
+      if (onTrySample != null) {
+        TextButton(onClick = onTrySample, shapes = ButtonDefaults.shapes()) {
+          Text("Explore with sample dashcams")
+        }
+      }
     }
   }
 }
 
 @Composable
-private fun DashcamCard(dashcam: Dashcam, onOpen: () -> Unit, onLive: () -> Unit) {
-  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val stateDot =
-    when (dashcam.state) {
-      RecordingState.Recording -> RecRed
-      RecordingState.Parked,
-      RecordingState.Overheated -> instrumentAmber()
-      RecordingState.Paused -> MaterialTheme.colorScheme.outline
-    }
-  val stateShort =
-    when (dashcam.state) {
-      RecordingState.Recording -> "REC"
-      RecordingState.Parked -> "PARKED"
-      RecordingState.Paused -> "PAUSED"
-      RecordingState.Overheated -> "COOLING"
-    }
-  val stateColor =
-    when (dashcam.state) {
-      RecordingState.Recording -> RecRed
-      RecordingState.Parked -> instrumentAmber()
-      RecordingState.Overheated -> RecRed
-      RecordingState.Paused -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-  val healthColor =
-    when {
-      dashcam.temperatureC >= 52 || dashcam.batteryPercent <= 15 -> RecRed
-      dashcam.temperatureC >= 45 || dashcam.batteryPercent <= 25 -> instrumentAmber()
-      else -> MaterialTheme.colorScheme.onSurface
-    }
+private fun PrimaryDashcamHeroCard(
+  dashcam: Dashcam,
+  priority: CompanionPriority,
+  onOpen: () -> Unit,
+  onLive: () -> Unit,
+  onSync: () -> Unit,
+) {
+  val stateDot = stateDotColor(dashcam.state)
   val total = dashcam.storageTotalGb.coerceAtLeast(1f)
   val usedFraction = (dashcam.storageUsedGb / total).coerceIn(0f, 1f)
-  val stripBg =
-    if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.55f)
-    else MaterialTheme.colorScheme.surfaceContainerLow
-  val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+  val primaryIsLive = priority == CompanionPriority.LiveView
 
   InstrumentCard(
     onClick = onOpen,
     shape = RoundedCornerShape(DefaultCardCorner),
     modifier = Modifier.sharedContainer(dashcamContainerKey(dashcam.id)),
   ) {
-    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-      Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(9.dp).clip(CircleShape).background(stateDot))
+            Box(Modifier.size(10.dp).clip(CircleShape).background(stateDot))
             Text(
               dashcam.name,
-              style = MaterialTheme.typography.titleLarge,
+              style = MaterialTheme.typography.headlineSmall,
               fontWeight = FontWeight.SemiBold,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
           Text(
-            dashcam.model,
+            "${dashcam.state.label} · ${dashcam.model}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
         }
-        Surface(
-          onClick = onLive,
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.primaryContainer,
-          contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-          ) {
-            Icon(DashIcons.Play, contentDescription = null, modifier = Modifier.size(15.dp))
-            Text(
-              "Live",
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              softWrap = false,
-            )
-          }
-        }
-      }
-
-      Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = stripBg,
-        border = BorderStroke(1.dp, dividerColor),
-      ) {
-        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-          CardMetric("STATE", stateShort, valueColor = stateColor, modifier = Modifier.weight(0.9f))
-          Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
-          CardMetric("LINK", dashcam.transport.label, modifier = Modifier.weight(1.15f))
-          Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
-          CardMetric(
-            "TEMP · BAT",
-            "${dashcam.temperatureC}°C · ${dashcam.batteryPercent}%",
-            valueColor = healthColor,
-            modifier = Modifier.weight(1.1f),
-          )
-        }
+        Spacer(Modifier.width(8.dp))
+        StatusPill(dashcam.transport.label)
       }
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        SegmentedStorageBar(fraction = usedFraction, height = 5.dp)
+        SegmentedStorageBar(fraction = usedFraction, height = 6.dp)
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Text(
             "${formatGb(dashcam.storageUsedGb)} / ${total.toInt()} GB",
             style = MaterialTheme.typography.labelMedium.tnum(),
-            fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
           )
           Text(
-            "Seen ${dashcam.lastSeen}",
-            style = MaterialTheme.typography.labelSmall.tnum(),
+            "${dashcam.temperatureC}°C · ${dashcam.batteryPercent}% · ${dashcam.lastSeen}",
+            style = MaterialTheme.typography.labelMedium.tnum(),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            softWrap = false,
           )
+        }
+      }
+
+      Button(
+        onClick = if (primaryIsLive) onLive else onSync,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+      ) {
+        Icon(
+          imageVector = if (primaryIsLive) DashIcons.Play else DashIcons.Download,
+          contentDescription = null,
+          modifier = Modifier.size(20.dp),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = if (primaryIsLive) "Open Live View" else "Sync Clips",
+          style = MaterialTheme.typography.titleSmall,
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedButton(
+          onClick = if (primaryIsLive) onSync else onLive,
+          shapes = ButtonDefaults.shapes(),
+          modifier = Modifier.weight(1f),
+        ) {
+          Text(if (primaryIsLive) "Sync Clips" else "Live View", maxLines = 1, softWrap = false)
+        }
+        OutlinedButton(
+          onClick = onOpen,
+          shapes = ButtonDefaults.shapes(),
+          modifier = Modifier.weight(1f),
+        ) {
+          Text("Details & Config", maxLines = 1, softWrap = false)
         }
       }
     }
@@ -246,44 +279,169 @@ private fun DashcamCard(dashcam: Dashcam, onOpen: () -> Unit, onLive: () -> Unit
 }
 
 @Composable
-private fun CardMetric(
-  label: String,
-  value: String,
-  modifier: Modifier = Modifier,
-  valueColor: Color = MaterialTheme.colorScheme.onSurface,
-) {
-  Column(
-    modifier = modifier.padding(horizontal = 10.dp, vertical = 9.dp),
-    verticalArrangement = Arrangement.spacedBy(2.dp),
-  ) {
-    Text(
-      label,
-      style = MaterialTheme.typography.labelSmall,
-      fontSize = 10.sp,
-      letterSpacing = 0.6.sp,
-      color = MaterialTheme.colorScheme.onSurfaceVariant,
-      maxLines = 1,
-      softWrap = false,
-    )
-    Text(
-      value,
-      style = MaterialTheme.typography.labelLarge.tnum(),
-      fontWeight = FontWeight.SemiBold,
-      color = valueColor,
-      maxLines = 1,
-      overflow = TextOverflow.Ellipsis,
-    )
+private fun LatestClipsStrip(clips: List<Clip>, onClip: (Clip) -> Unit, onAllClips: () -> Unit) {
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+      modifier = Modifier.fillMaxWidth(),
+      horizontalArrangement = Arrangement.SpaceBetween,
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        "Latest clips",
+        style = MaterialTheme.typography.titleMedium,
+        fontWeight = FontWeight.SemiBold,
+      )
+      TextButton(onClick = onAllClips, shapes = ButtonDefaults.shapes()) {
+        Text("All clips")
+      }
+    }
+    LazyRow(
+      contentPadding = PaddingValues(end = 4.dp),
+      horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      items(clips, key = { it.id }) { clip ->
+        LatestClipCard(clip = clip, onClick = { onClip(clip) })
+      }
+    }
   }
 }
 
-@Preview
 @Composable
-private fun HomeLightPreview() = DashPreview(dark = false) { HomeScreen(SampleData.dashcams, {}, {}, {}, {}) }
+private fun LatestClipCard(clip: Clip, onClick: () -> Unit) {
+  val badgeColor =
+    when (clip.kind) {
+      ClipKind.Event -> RecRed
+      ClipKind.Motion -> instrumentAmber()
+      ClipKind.Manual -> MaterialTheme.colorScheme.primary
+      ClipKind.Loop -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+  InstrumentCard(onClick = onClick, modifier = Modifier.width(176.dp)) {
+    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Surface(
+          shape = RoundedCornerShape(8.dp),
+          color = badgeColor.copy(alpha = 0.14f),
+        ) {
+          Text(
+            clip.kind.label,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = badgeColor,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+          )
+        }
+        if (clip.offloaded) {
+          Icon(
+            DashIcons.Check,
+            contentDescription = "Downloaded",
+            tint = nominalEmerald(),
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
+      Text(
+        clip.title,
+        style = MaterialTheme.typography.titleSmall,
+        fontWeight = FontWeight.SemiBold,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+      Text(
+        "${clip.startedAt} · ${clip.sizeMb} MB",
+        style = MaterialTheme.typography.labelSmall.tnum(),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+      )
+    }
+  }
+}
+
+@Composable
+private fun SecondaryDashcamRow(dashcam: Dashcam, onOpen: () -> Unit) {
+  InstrumentCard(
+    onClick = onOpen,
+    modifier = Modifier.sharedContainer(dashcamContainerKey(dashcam.id)),
+  ) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Box(Modifier.size(9.dp).clip(CircleShape).background(stateDotColor(dashcam.state)))
+      Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(dashcam.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+          "${dashcam.state.label} · ${dashcam.transport.label}",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+      }
+      Icon(
+        DashIcons.ChevronRight,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+    }
+  }
+}
+
+@Composable
+private fun stateDotColor(state: RecordingState): Color =
+  when (state) {
+    RecordingState.Recording -> RecRed
+    RecordingState.Parked,
+    RecordingState.Overheated -> instrumentAmber()
+    RecordingState.Paused -> MaterialTheme.colorScheme.outline
+  }
 
 @Preview
 @Composable
-private fun HomeDarkPreview() = DashPreview(dark = true) { HomeScreen(SampleData.dashcams, {}, {}, {}, {}) }
+private fun HomeLightPreview() =
+  DashPreview(dark = false) {
+    HomeScreen(
+      dashcams = SampleData.dashcams,
+      latestClips = SampleData.clips,
+      priority = CompanionPriority.LiveView,
+      theme = AppThemeMode.LIGHT,
+      onOpen = {},
+      onLive = {},
+      onAdd = {},
+      onSettings = {},
+    )
+  }
 
 @Preview
 @Composable
-private fun HomeEmptyPreview() = DashPreview(dark = true) { HomeScreen(emptyList(), {}, {}, {}, {}) }
+private fun HomeDarkPreview() =
+  DashPreview(dark = true) {
+    HomeScreen(
+      dashcams = SampleData.dashcams,
+      latestClips = SampleData.clips,
+      priority = CompanionPriority.AutoOffload,
+      theme = AppThemeMode.DARK,
+      onOpen = {},
+      onLive = {},
+      onAdd = {},
+      onSettings = {},
+    )
+  }
+
+@Preview
+@Composable
+private fun HomeEmptyPreview() =
+  DashPreview(dark = true) {
+    HomeScreen(
+      dashcams = emptyList(),
+      theme = AppThemeMode.DARK,
+      onOpen = {},
+      onLive = {},
+      onAdd = {},
+      onTrySample = {},
+      onSettings = {},
+    )
+  }

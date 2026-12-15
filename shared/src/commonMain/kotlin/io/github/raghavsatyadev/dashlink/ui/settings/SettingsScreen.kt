@@ -47,6 +47,7 @@ class SettingsActions(
   val onClearSyncCredential: () -> Unit = {},
   val onSyncNow: () -> Unit = {},
   val onPushApkUpdate: () -> Unit = {},
+  val onReplayOnboarding: () -> Unit = {},
   val onDiagnostics: () -> Unit = {},
   val onAbout: () -> Unit = {},
 )
@@ -112,10 +113,15 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
       supportingContent = { Text("Fake dashcams and clips, so you can look around without a second phone") },
       trailingContent = { Switch(checked = state.sampleMode, onCheckedChange = actions.onSampleMode) },
     )
-    SectionHeader("Help")
+    SectionHeader("Support & Diagnostics")
     ListItem(
-      headlineContent = { Text("Diagnostics") },
-      supportingContent = { Text("Local crash logs and bug reports") },
+      headlineContent = { Text("Re-run Setup Guide") },
+      supportingContent = { Text("Switch role, review permissions, or re-pair your dashcam") },
+      modifier = Modifier.clickable(onClick = actions.onReplayOnboarding),
+    )
+    ListItem(
+      headlineContent = { Text("Diagnostics & Logs") },
+      supportingContent = { Text("Local crash logs, consent prompt, and bug reports") },
       modifier = Modifier.clickable(onClick = actions.onDiagnostics),
     )
     ListItem(

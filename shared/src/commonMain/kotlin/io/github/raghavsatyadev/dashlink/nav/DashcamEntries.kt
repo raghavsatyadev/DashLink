@@ -9,10 +9,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.pairing.DashPairStatus
 import io.github.raghavsatyadev.dashlink.recording.DashPermission
 import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.dashcam.BlackoutRoute
+import io.github.raghavsatyadev.dashlink.ui.dashcam.DashcamHomeScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashConfirmCodeScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashHomeModeScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashNetworksScreen
@@ -123,7 +125,14 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     val status by env.link.dashPairing.collectAsState()
     LaunchedEffect(status) {
       when (status) {
-        is DashPairStatus.Done -> if (nav.current is DashConfirmCode) nav.open(DashReady)
+        is DashPairStatus.Done ->
+          if (nav.current is DashConfirmCode) {
+            if (nav.backStack.any { it is Onboarding }) {
+              while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
+            } else {
+              nav.open(DashReady)
+            }
+          }
         is DashPairStatus.Failed -> if (nav.current is DashConfirmCode) nav.back()
         else -> {}
       }
@@ -155,6 +164,27 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       },
     )
   }
+  entry<DashcamHome> {
+    val status by env.dashcam.status.collectAsState()
+    val peers by env.link.peers.collectAsState()
+    val theme by env.prefs.theme.collectAsState()
+    DashcamHomeScreen(
+      status = status,
+      pairedCompanionCount = peers.count { it.kind == PeerKind.Client },
+      theme = theme,
+      onTheme = env.prefs::setTheme,
+      onStartDriving = {
+        env.prefs.setDashReady(true)
+        if (!status.state.recording && env.dashSetup.permissions.value[DashPermission.CAMERA] == true) {
+          env.dashcam.start()
+        }
+        nav.open(Blackout)
+      },
+      onPair = { nav.open(DashScanPair) },
+      onOpenStatus = { nav.open(DashStatusOverlay) },
+      onSettings = { nav.open(Settings) },
+    )
+  }
   entry<Blackout> {
     val status by env.dashcam.status.collectAsState()
     // Blackout is the recording root: arriving here (launch, HOME, reboot) starts the engine.
@@ -165,7 +195,7 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     BlackoutRoute(
       status,
       setBlackoutWindow = env.dashSetup::setBlackoutWindow,
-      onOpenStatus = { nav.open(DashStatusOverlay) },
+      onOpenStatus = { nav.open(DashcamHome) },
       onOpenRepair = { nav.open(DashRepair) },
     )
   }

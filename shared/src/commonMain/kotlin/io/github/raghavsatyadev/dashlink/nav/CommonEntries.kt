@@ -1,5 +1,6 @@
 package io.github.raghavsatyadev.dashlink.nav
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
@@ -7,6 +8,12 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsSettingsSection
 import io.github.raghavsatyadev.dashlink.AppRole
+import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
+import io.github.raghavsatyadev.dashlink.link.PeerKind
+import io.github.raghavsatyadev.dashlink.recording.VideoProfile
+import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingActions
+import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingScreen
+import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingState
 import io.github.raghavsatyadev.dashlink.ui.role.RoleSelectScreen
 import io.github.raghavsatyadev.dashlink.ui.settings.AboutScreen
 import io.github.raghavsatyadev.dashlink.ui.settings.DiagnosticsScreen
@@ -18,6 +25,78 @@ import kotlinx.coroutines.launch
 
 /** Role choice, Settings, Diagnostics and About: shared by both roles and both platforms. */
 fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
+  entry<Onboarding> {
+    val scope = rememberCoroutineScope()
+    val theme by env.prefs.theme.collectAsState()
+    val role by env.prefs.role.collectAsState()
+    val priority by env.prefs.companionPriority.collectAsState()
+    val preset by env.prefs.dashcamLoopPreset.collectAsState()
+    val permissions by env.dashSetup.permissions.collectAsState()
+    val batteryUnrestricted by env.dashSetup.batteryUnrestricted.collectAsState()
+    val homeLauncherEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val peers by env.link.peers.collectAsState()
+    val dashPairing by env.link.dashPairing.collectAsState()
+    val clientPairing by env.link.clientPairing.collectAsState()
+    val sampleActive by env.sample.active.collectAsState()
+    LaunchedEffect(Unit) { env.dashSetup.refresh() }
+    DashLinkOnboardingScreen(
+      state =
+        DashLinkOnboardingState(
+          platform = env.platform,
+          theme = theme,
+          initialRole = role,
+          initialPriority = priority,
+          initialPreset = preset,
+          deviceVendor = env.deviceVendor.ifBlank { "Android" },
+          permissions = permissions,
+          batteryUnrestricted = batteryUnrestricted,
+          homeLauncherEnabled = homeLauncherEnabled,
+          hasPairedDashcam = peers.any { it.kind == PeerKind.Dashcam },
+          hasPairedClient = peers.any { it.kind == PeerKind.Client },
+          dashPairStatus = dashPairing,
+          clientPairStatus = clientPairing,
+          sampleActive = sampleActive,
+        ),
+      actions =
+        DashLinkOnboardingActions(
+          onTheme = env.prefs::setTheme,
+          onRequestPermissions = env.dashSetup::requestPermissions,
+          onRequestBatteryUnrestricted = env.dashSetup::requestBatteryUnrestricted,
+          onToggleHomeMode = env.dashSetup::setHomeLauncherEnabled,
+          onOpenDashScanner = { nav.open(DashScanPair) },
+          onRequestLinkPermissions = env.requestLinkPermissions,
+          onOpenPairQr = { nav.open(ShowPairQr) },
+          onStartSample = { scope.launch { env.sample.start() } },
+          onComplete = { chosenRole, chosenPriority, chosenPreset ->
+            env.prefs.setRole(chosenRole)
+            env.prefs.setCompanionPriority(chosenPriority)
+            env.prefs.setDashcamLoopPreset(chosenPreset)
+            env.prefs.setOnboardingCompleted(true)
+            if (chosenRole == AppRole.Dashcam && env.platform.canBeDashcam) {
+              env.dashcam.updateConfig { cfg ->
+                cfg.copy(
+                  profile =
+                    if (chosenPreset == DashcamLoopPreset.LongRange) VideoProfile.HD
+                    else VideoProfile.FHD,
+                  impactEnabled = true,
+                )
+              }
+              env.prefs.setDashReady(chosenPreset.autoBlackout)
+              nav.resetTo(DashcamHome)
+            } else {
+              nav.resetTo(Home)
+            }
+          },
+          onSkip = { chosenRole ->
+            env.prefs.setRole(chosenRole)
+            env.prefs.setOnboardingCompleted(true)
+            nav.resetTo(
+              if (chosenRole == AppRole.Dashcam && env.platform.canBeDashcam) DashcamHome else Home
+            )
+          },
+        ),
+    )
+  }
   entry<RoleSelect> {
     val scope = rememberCoroutineScope()
     RoleSelectScreen(
@@ -61,16 +140,12 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
           if (r != role) {
             env.prefs.setRole(r)
             when {
-              r == AppRole.Dashcam && env.prefs.dashReady -> nav.resetTo(Blackout)
+              r == AppRole.Dashcam && env.prefs.dashReady -> nav.resetTo(DashcamHome)
               r == AppRole.Dashcam -> {
-                nav.resetTo(RoleSelect)
-                nav.open(DashPermissions)
+                env.prefs.resetOnboarding()
+                nav.resetTo(Onboarding)
               }
-              env.hasDashcam() -> nav.resetTo(Home)
-              else -> {
-                nav.resetTo(RoleSelect)
-                nav.open(CompanionWelcome)
-              }
+              else -> nav.resetTo(Home)
             }
           }
         },
@@ -81,6 +156,10 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         onClearSyncCredential = env.sync::clearCredential,
         onSyncNow = env.sync::syncNow,
         onPushApkUpdate = { env.apkPush?.pickAndPush() },
+        onReplayOnboarding = {
+          env.prefs.resetOnboarding()
+          nav.resetTo(Onboarding)
+        },
         onDiagnostics = { nav.open(Diagnostics) },
         onAbout = { nav.open(About) },
       ),

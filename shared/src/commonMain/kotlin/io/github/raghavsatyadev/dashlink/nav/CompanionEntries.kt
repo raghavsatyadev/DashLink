@@ -34,16 +34,31 @@ import kotlinx.coroutines.withContext
 fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
   clientPairingEntries(nav, env)
   entry<Home> {
+    val scope = rememberCoroutineScope()
+    val theme by env.prefs.theme.collectAsState()
+    val priority by env.prefs.companionPriority.collectAsState()
     val sampleActive by env.sample.active.collectAsState()
     val peers by env.link.peers.collectAsState()
     val state by env.link.linkState.collectAsState()
     val status by env.link.dashcamStatus.collectAsState()
     LaunchedEffect(Unit) { env.link.startClient() }
+    val dashcams =
+      LinkUiMapping.dashcams(peers, state, status) +
+        if (sampleActive) SampleData.dashcams else emptyList()
+    val latestClips = dashcams.firstOrNull()?.let { clipsFor(env, it.id) }.orEmpty()
     HomeScreen(
-      dashcams = LinkUiMapping.dashcams(peers, state, status) + if (sampleActive) SampleData.dashcams else emptyList(),
+      dashcams = dashcams,
+      latestClips = latestClips,
+      priority = priority,
+      theme = theme,
+      onTheme = env.prefs::setTheme,
       onOpen = { nav.open(DashcamDetail(it.id)) },
       onLive = { nav.open(LiveView(it.id)) },
+      onSync = { nav.open(OffloadQueue(it.id)) },
+      onClip = { nav.open(ClipPlayer(it.dashcamId, it.id)) },
+      onAllClips = { nav.open(DashcamDetail(it.id, DetailTab.Clips)) },
       onAdd = { nav.open(ShowPairQr) },
+      onTrySample = { scope.launch { env.sample.start() } },
       onSettings = { nav.open(Settings) },
     )
   }

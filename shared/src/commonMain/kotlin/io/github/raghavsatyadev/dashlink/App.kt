@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
@@ -26,11 +27,10 @@ import io.github.raghavsatyadev.dashlink.nav.AppEnv
 import io.github.raghavsatyadev.dashlink.nav.AppNav
 import io.github.raghavsatyadev.dashlink.nav.AppNavDisplay
 import io.github.raghavsatyadev.dashlink.nav.Blackout
-import io.github.raghavsatyadev.dashlink.nav.CompanionWelcome
 import io.github.raghavsatyadev.dashlink.nav.Home
 import io.github.raghavsatyadev.dashlink.nav.NavConfig
+import io.github.raghavsatyadev.dashlink.nav.Onboarding
 import io.github.raghavsatyadev.dashlink.nav.QrScanner
-import io.github.raghavsatyadev.dashlink.nav.RoleSelect
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
 import io.github.raghavsatyadev.dashlink.recording.DashSetupController
@@ -119,20 +119,17 @@ fun App(
               scope.launch {
                 sample.exit()
                 if (platform == AppPlatform.Desktop || prefs.role.value == AppRole.Companion) {
-                  nav.resetTo(
-                    when {
-                      env.hasDashcam() -> Home
-                      platform.canBeDashcam -> RoleSelect
-                      else -> CompanionWelcome
-                    }
-                  )
+                  nav.resetTo(if (env.hasDashcam() || prefs.onboardingCompleted) Home else Onboarding)
                 }
               }
             },
           )
         }
         val content = if (banner) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier
-        Box(Modifier.weight(1f).then(content)) { AppNavDisplay(nav, env) }
+        Box(Modifier.weight(1f).then(content)) {
+          AppNavDisplay(nav, env)
+          DiagnosticsHost()
+        }
       }
     }
     LaunchedEffect(Unit) { onFirstContent() }

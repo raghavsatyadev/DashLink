@@ -69,9 +69,9 @@ class AppEnv(
   fun startKey(role: AppRole?, sampleActive: Boolean): NavKey =
     when {
       platform.canBeDashcam && role == AppRole.Dashcam && prefs.dashReady -> Blackout
-      sampleActive || hasDashcam() -> Home
-      platform.canBeDashcam -> RoleSelect
-      else -> CompanionWelcome
+      platform.canBeDashcam && role == AppRole.Dashcam && prefs.onboardingCompleted -> DashcamHome
+      sampleActive || hasDashcam() || prefs.onboardingCompleted -> Home
+      else -> Onboarding
     }
 }
 

@@ -32,6 +32,8 @@ ktorClientCio = "3.6.2"
 media3Effect = "1.12.0-rc01"
 
 [libraries]
+# AppKit onboarding module (0.2.0 from mavenLocal)
+appkit-onboarding = { module = "com.github.raghavsatyadev.AppKit:onboarding", version = "0.2.0" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

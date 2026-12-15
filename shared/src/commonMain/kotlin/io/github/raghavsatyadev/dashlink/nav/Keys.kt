@@ -8,6 +8,9 @@ import kotlinx.serialization.modules.polymorphic
 
 // ---- Shared ------------------------------------------------------------------------------------
 
+/** Adaptive branching onboarding journey (role, prerequisites, pairing, and Home focus). */
+@Serializable data object Onboarding : NavKey
+
 /** Android first run: this phone becomes a Dashcam or a Companion. Desktop never shows it. */
 @Serializable data object RoleSelect : NavKey
 
@@ -38,6 +41,9 @@ import kotlinx.serialization.modules.polymorphic
 @Serializable data class DashConfirmCode(val sas: String) : NavKey
 
 @Serializable data object DashReady : NavKey
+
+/** Focused Dashcam Home: recording status + one prominent Start Driving / Blackout CTA. */
+@Serializable data object DashcamHome : NavKey
 
 /** Root while recording: true black, a drifting REC dot, tap wakes a HUD for 10 s. */
 @Serializable data object Blackout : NavKey
@@ -115,6 +121,7 @@ enum class SettingsSection(val label: String) {
 val NavConfig = SavedStateConfiguration {
   serializersModule = SerializersModule {
     polymorphic(NavKey::class) {
+      subclass(Onboarding::class, Onboarding.serializer())
       subclass(RoleSelect::class, RoleSelect.serializer())
       subclass(Settings::class, Settings.serializer())
       subclass(Diagnostics::class, Diagnostics.serializer())
@@ -127,6 +134,7 @@ val NavConfig = SavedStateConfiguration {
       subclass(DashScanPair::class, DashScanPair.serializer())
       subclass(DashConfirmCode::class, DashConfirmCode.serializer())
       subclass(DashReady::class, DashReady.serializer())
+      subclass(DashcamHome::class, DashcamHome.serializer())
       subclass(Blackout::class, Blackout.serializer())
       subclass(DashStatusOverlay::class, DashStatusOverlay.serializer())
       subclass(DashRepair::class, DashRepair.serializer())

@@ -72,7 +72,11 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
             if (fresh && nav.current is ShowPairQr) {
               // Joined with an owner's invite: no code to compare. Stop the unused QR listener.
               env.link.cancelClientPairing()
-              nav.open(SendNetworks)
+              if (nav.backStack.any { it is Onboarding }) {
+                while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
+              } else {
+                nav.open(SendNetworks)
+              }
             }
           else -> {}
         }
@@ -120,7 +124,15 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
   }
   entry<PairWaiting> {
     val status by env.link.clientPairing.collectAsState()
-    LaunchedEffect(status) { if (status is ClientPairStatus.Done && nav.current is PairWaiting) nav.open(SendNetworks) }
+    LaunchedEffect(status) {
+      if (status is ClientPairStatus.Done && nav.current is PairWaiting) {
+        if (nav.backStack.any { it is Onboarding }) {
+          while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
+        } else {
+          nav.open(SendNetworks)
+        }
+      }
+    }
     val failure =
       when (val s = status) {
         is ClientPairStatus.Failed -> s.reason
