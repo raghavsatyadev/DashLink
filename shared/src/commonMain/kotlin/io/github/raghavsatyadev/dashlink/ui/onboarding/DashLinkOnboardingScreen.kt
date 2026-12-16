@@ -1,11 +1,11 @@
 package io.github.raghavsatyadev.dashlink.ui.onboarding
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import io.github.raghavsatyadev.appkit.onboarding.OnboardingAnswers
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingFlowScaffold
-import io.github.raghavsatyadev.appkit.onboarding.rememberOnboardingFlowState
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
 import io.github.raghavsatyadev.dashlink.AppPlatform
@@ -61,36 +61,14 @@ fun DashLinkOnboardingScreen(
   state: DashLinkOnboardingState,
   actions: DashLinkOnboardingActions,
   modifier: Modifier = Modifier,
+  flow: DashLinkOnboardingFlow = remember { DashLinkOnboardingFlow(state) },
 ) {
-  val defaultRoleId =
-    when {
-      !state.platform.canBeDashcam -> ROLE_COMPANION
-      state.initialRole == AppRole.Dashcam -> ROLE_DASHCAM
-      else -> ROLE_COMPANION
-    }
-  val initialAnswers =
-    OnboardingAnswers()
-      .withOption(STEP_ROLE, defaultRoleId)
-      .withOption(STEP_COMP_PRIORITY, state.initialPriority.id)
-      .withOption(STEP_DASH_PRESET, state.initialPreset.id)
-
-  val flowState =
-    rememberOnboardingFlowState(
-      initialAnswers = initialAnswers,
-      onComplete = { answers ->
-        val role = resolvedRole(state.platform, answers)
-        val priority = CompanionPriority.fromId(answers.selectedOption(STEP_COMP_PRIORITY))
-        val preset = DashcamLoopPreset.fromId(answers.selectedOption(STEP_DASH_PRESET))
-        actions.onComplete(role, priority, preset)
-      },
-    ) { answers ->
-      buildDashLinkSteps(state, actions, answers)
-    }
+  SideEffect { flow.update(state, actions) }
 
   OnboardingFlowScaffold(
-    state = flowState,
+    state = flow.flowState,
     modifier = modifier,
-    onSkip = { actions.onSkip(resolvedRole(state.platform, flowState.answers)) },
+    onSkip = flow::skip,
     topBarTrailing = {
       ExpressiveThemeToggleButton(mode = state.theme, onModeChange = actions.onTheme)
     },

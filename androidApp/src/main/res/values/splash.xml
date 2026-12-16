@@ -2,10 +2,13 @@
 <resources>
   <!-- Light canvas; values-night has the dark one. -->
   <color name="splash_background">#F7F8FA</color>
+  <color name="splash_icon_background">#0B1F3A</color>
 
   <!-- MainActivity's launch theme; installSplashScreen() swaps in postSplashScreenTheme. -->
-  <style name="Theme.DashLink.Starting" parent="Theme.SplashScreen">
+  <style name="Theme.DashLink.Starting" parent="Theme.SplashScreen.IconBackground">
     <item name="windowSplashScreenBackground">@color/splash_background</item>
+    <!-- The icon has a white camera body, so it needs its navy disc on the light canvas. -->
+    <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
     <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
     <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
   </style>

@@ -4,6 +4,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsSettingsSection
@@ -12,6 +13,7 @@ import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.recording.VideoProfile
 import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingActions
+import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingFlow
 import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingScreen
 import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingState
 import io.github.raghavsatyadev.dashlink.ui.role.RoleSelectScreen
@@ -39,24 +41,27 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
     val clientPairing by env.link.clientPairing.collectAsState()
     val sampleActive by env.sample.active.collectAsState()
     LaunchedEffect(Unit) { env.dashSetup.refresh() }
+    val onboardingState =
+      DashLinkOnboardingState(
+        platform = env.platform,
+        theme = theme,
+        initialRole = role,
+        initialPriority = priority,
+        initialPreset = preset,
+        deviceVendor = env.deviceVendor.ifBlank { "Android" },
+        permissions = permissions,
+        batteryUnrestricted = batteryUnrestricted,
+        homeLauncherEnabled = homeLauncherEnabled,
+        hasPairedDashcam = peers.any { it.kind == PeerKind.Dashcam },
+        hasPairedClient = peers.any { it.kind == PeerKind.Client },
+        dashPairStatus = dashPairing,
+        clientPairStatus = clientPairing,
+        sampleActive = sampleActive,
+      )
     DashLinkOnboardingScreen(
-      state =
-        DashLinkOnboardingState(
-          platform = env.platform,
-          theme = theme,
-          initialRole = role,
-          initialPriority = priority,
-          initialPreset = preset,
-          deviceVendor = env.deviceVendor.ifBlank { "Android" },
-          permissions = permissions,
-          batteryUnrestricted = batteryUnrestricted,
-          homeLauncherEnabled = homeLauncherEnabled,
-          hasPairedDashcam = peers.any { it.kind == PeerKind.Dashcam },
-          hasPairedClient = peers.any { it.kind == PeerKind.Client },
-          dashPairStatus = dashPairing,
-          clientPairStatus = clientPairing,
-          sampleActive = sampleActive,
-        ),
+      state = onboardingState,
+      // Scoped to this entry: survives the pairing screens, cleared when onboarding is left.
+      flow = viewModel { DashLinkOnboardingFlow(onboardingState) },
       actions =
         DashLinkOnboardingActions(
           onTheme = env.prefs::setTheme,

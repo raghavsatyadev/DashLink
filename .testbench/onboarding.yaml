@@ -42,7 +42,7 @@
     - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
   visual_expectations:
-    - "Role step shows Dashcam and Companion choice cards"
+    - "Role step shows Dashcam and Companion choice cards with their badges written horizontally"
     - "Companion branch: Home focus, then pairing setup items, then a ready summary with the chosen focus"
     - "Finishing lands on the unpaired Home hero and relaunch does not show onboarding again"
   forbidden_visuals:
@@ -169,6 +169,8 @@
     - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Auto-Offload & Self-Hosted Backup"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam"}
@@ -180,8 +182,99 @@
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam|Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
     - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Your Companion is ready"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Auto-Offload & Self-Hosted Backup|Auto-Offload &amp; Self-Hosted Backup"}
   visual_expectations:
     - "Back from the pairing QR returns to the same onboarding pairing step, not the first step"
+    - "The ready summary still shows the Auto-Offload focus chosen before the detour"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_onboarding_05_scan_detour"
+  project_id: "dashlink"
+  name: "Onboarding: returning from Scan QR keeps the Dashcam branch"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  privacy_blur: true
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.CAMERA", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.RECORD_AUDIO", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_FINE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_COARSE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.POST_NOTIFICATIONS", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_CONNECT", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_SCAN", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_ADVERTISE", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.NEARBY_WIFI_DEVICES", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "1080p + Impact Lock (Manual Start)"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair with your Companion"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Scan QR"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair with your phone"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Scan Companion QR / BLE beacon|Pair with your Companion"}
+    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Your dashcam is ready"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "1080p + Impact Lock · Manual Start"}
+  visual_expectations:
+    - "Back from the QR scanner returns to the Dashcam pairing step"
+    - "The ready summary still shows role Dashcam and the manual-start preset"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+# Needs an AppKit onboarding build with system Back (OnboardingSystemBack) in mavenLocal.
+- id: "dashlink_onboarding_06_system_back"
+  project_id: "dashlink"
+  name: "Onboarding: system Back returns to the previous step"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Choose this device's role"}
+  visual_expectations:
+    - "System Back on the Home focus step shows the role step again instead of leaving the app"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"

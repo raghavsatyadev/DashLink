@@ -22,7 +22,7 @@ dependencyResolutionManagement {
     maven("https://jitpack.io") { content { includeGroup("com.github.raghavsatyadev.AppKit") } }
   }
   // Shared versions, plugins and AppKit modules; DashLink-only libraries live in gradle/libs.versions.toml.
-  versionCatalogs { create("appkit") { from("com.github.raghavsatyadev.AppKit:catalog:0.2.0") } }
+  versionCatalogs { create("appkit") { from("com.github.raghavsatyadev.AppKit:catalog:0.2.1") } }
 }
 
 rootProject.name = "DashLink"

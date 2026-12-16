@@ -2,8 +2,10 @@ package io.github.raghavsatyadev.dashlink
 
 import io.github.raghavsatyadev.dashlink.editor.Media3Exporter
 import io.github.raghavsatyadev.dashlink.offload.AndroidOffload
+import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.KeyEvent
@@ -79,6 +81,19 @@ class MainActivity : ComponentActivity() {
     super.onResume()
     // Permissions or the default HOME app may have changed in system settings.
     dashSetup.refresh()
+  }
+
+  // The system splash follows night mode, so hand it the in-app theme for the next launch. Done on
+  // stop so no uiMode change lands during the theme reveal. Below API 31 there is no per-app mode.
+  override fun onStop() {
+    super.onStop()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      val dark = (application as DashLinkApp).prefs.theme.value.isDark
+      getSystemService(UiModeManager::class.java)
+        .setApplicationNightMode(
+          if (dark) UiModeManager.MODE_NIGHT_YES else UiModeManager.MODE_NIGHT_NO
+        )
+    }
   }
 
   override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean =
