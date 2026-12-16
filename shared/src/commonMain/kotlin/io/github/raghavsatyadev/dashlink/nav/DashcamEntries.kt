@@ -155,7 +155,7 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
   entry<DashReady> {
     val status by env.link.dashPairing.collectAsState()
     DashReadyScreen(
-      companionName = (status as? DashPairStatus.Done)?.client?.name ?: "your Client",
+      companionName = (status as? DashPairStatus.Done)?.client?.name ?: "your Companion",
       onStartRecording = {
         env.link.resetDashPairing()
         env.prefs.setDashReady(true)

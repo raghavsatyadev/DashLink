@@ -47,7 +47,7 @@ fun DashWelcomeScreen(onNext: () -> Unit, onBack: (() -> Unit)?, onSettings: (()
       "Mount it once, pair it once. After that it starts recording by itself every time the car powers on.",
     )
     InfoCard("Crash-safe recording", "Clips are written so a power cut never loses more than a second.", icon = DashIcons.Videocam)
-    InfoCard("Private by design", "Video stays on this phone until a paired Client downloads it.", icon = DashIcons.Shield)
+    InfoCard("Private by design", "Video stays on this phone until a paired Companion downloads it.", icon = DashIcons.Shield)
   }
 }
 
@@ -184,7 +184,7 @@ fun DashNetworksScreen(
   ) {
     StepProgress(4, DASH_SETUP_STEPS)
     Text(
-      "Pick the Wi-Fi networks the dashcam may join. The Client can also send them after pairing.",
+      "Pick the Wi-Fi networks the dashcam may join. The Companion can also send them after pairing.",
       style = MaterialTheme.typography.bodyLarge,
     )
     networks.forEach { name ->

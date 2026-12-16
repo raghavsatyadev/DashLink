@@ -65,7 +65,7 @@ fun DashStatusOverlayScreen(
       style = MaterialTheme.typography.bodyMedium,
       color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (st.eventsOverCap) InfoCard("Events are over their share", "Offload or unlock events from the Client.")
+    if (st.eventsOverCap) InfoCard("Events are over their share", "Offload or unlock events from the Companion.")
     if (st.lowSpace) InfoCard("Storage is full", "Nothing left to replace. Offload events to keep recording.")
     SectionHeader("Recording")
     ListItem(

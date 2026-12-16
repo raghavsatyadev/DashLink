@@ -184,7 +184,7 @@ private fun EntryProviderScope<NavKey>.remoteEntries(nav: AppNav, env: AppEnv) {
       onCreate = {
         scope.launch {
           error = null
-          runCatching { env.link.createEnrollInvite("Client") }
+          runCatching { env.link.createEnrollInvite("Companion") }
             .onSuccess { invite = it }
             .onFailure { error = it.message ?: "Connect to the dashcam first." }
         }

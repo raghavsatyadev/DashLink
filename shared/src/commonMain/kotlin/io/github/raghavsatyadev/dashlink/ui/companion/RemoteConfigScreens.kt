@@ -198,7 +198,7 @@ fun RemoteSettingsScreen(
       )
       HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
       InstrumentNavRow(
-        title = "Paired clients",
+        title = "Paired companions",
         subtitle = "Manage phones, PCs, and revoke access",
         icon = DashIcons.Devices,
         iconTint = MaterialTheme.colorScheme.secondary,
@@ -243,12 +243,12 @@ private fun RemoteSettingsDarkPreview() =
 fun PairedDevicesScreen(peers: List<PairedPeer>, onEnroll: () -> Unit, onRevoke: (PairedPeer) -> Unit, onBack: () -> Unit) {
   val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
   DashScaffold(
-    title = "Paired clients",
+    title = "Paired companions",
     onBack = onBack,
-    bottomBar = { ActionBar("Add a Client", onEnroll) },
+    bottomBar = { ActionBar("Add a Companion", onEnroll) },
   ) {
     if (peers.isEmpty()) {
-      HeroText("Nothing to show yet", "Connect to the dashcam to see which clients are paired with it.")
+      HeroText("Nothing to show yet", "Connect to the dashcam to see which companions are paired with it.")
     } else {
       InstrumentCard {
         peers.forEachIndexed { index, peer ->
@@ -293,7 +293,7 @@ private fun PairedDevicesDarkPreview() = DashPreview(dark = true) { PairedDevice
 @Composable
 fun EnrollCompanionScreen(dashcamName: String, invite: String?, error: String?, onCreate: () -> Unit, onBack: () -> Unit) {
   DashScaffold(
-    title = "Add a Client",
+    title = "Add a Companion",
     subtitle = dashcamName,
     onBack = onBack,
     bottomBar = { ActionBar(if (invite == null) "Create invite" else "Make a new invite", onCreate) },
@@ -303,7 +303,7 @@ fun EnrollCompanionScreen(dashcamName: String, invite: String?, error: String?, 
       invite == null ->
         HeroText(
           "Share this dashcam",
-          "The other phone or PC joins with a one-time invite signed by this device. Only the owner can add or remove Clients.",
+          "The other phone or PC joins with a one-time invite signed by this device. Only the owner can add or remove Companions.",
         )
       else -> {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

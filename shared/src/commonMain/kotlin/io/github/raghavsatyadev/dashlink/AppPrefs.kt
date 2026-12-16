@@ -6,10 +6,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** What this install does. Desktop is always [Companion] ("Client"); Android picks on first run. */
+/** What this install does. Desktop is always [Companion]; Android picks on first run. */
 enum class AppRole(val label: String) {
   Dashcam("Dashcam"),
-  Companion("Client"),
+  Companion("Companion"),
 }
 
 enum class AppPlatform {

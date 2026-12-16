@@ -75,7 +75,7 @@ fun RoleSelectScreen(onPick: (AppRole) -> Unit, onTrySample: () -> Unit) {
     RoleCard(
       tag = "LIVE · OFFLOAD · SETTINGS",
       tagColor = MaterialTheme.colorScheme.primary,
-      title = "Client",
+      title = "Companion",
       body = "Your everyday phone. Watch live road or cabin video, download SHA-256 verified clips, and tune dashcam settings.",
       icon = DashIcons.Phone,
       iconTint = MaterialTheme.colorScheme.primary,
