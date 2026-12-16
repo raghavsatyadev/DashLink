@@ -1,0 +1,95 @@
+# Pairing UI readiness. A full round trip needs the dashcam camera to scan the client's QR, which
+# no current driver can do, so both ends are checked separately.
+- id: "dashlink_pairing_01_client_qr"
+  project_id: "dashlink"
+  name: "Pairing: client shows a one-time QR and can leave and re-enter"
+  journey: "pairing"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["AndroidLink", "DashLink", "AndroidRuntime"]
+  privacy_blur: true
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_CONNECT", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_SCAN", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_ADVERTISE", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.NEARBY_WIFI_DEVICES", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Pair Dashcam"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Show this to the dashcam"}
+    - {"action": "wait_for_ui_text", "value": "Pairing QR code"}
+    - {"action": "assert_ui_text", "value": "Works once and expires in 10 minutes"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Have an invite? Paste it here"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Pair Dashcam"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pairing QR code"}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+  visual_expectations:
+    - "A dark-on-white QR code is shown with expiry text and an invite paste field"
+    - "System back and toolbar back both return to Home, and re-entering shows a fresh QR"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "'Pairing didn't finish' error screen"
+
+- id: "dashlink_pairing_02_dashcam_scanner"
+  project_id: "dashlink"
+  name: "Pairing: dashcam opens the QR scanner"
+  journey: "pairing"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["QrScannerView", "AndroidLink", "DashcamService"]
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.CAMERA", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.RECORD_AUDIO", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_FINE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_COARSE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.POST_NOTIFICATIONS", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_CONNECT", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_SCAN", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_ADVERTISE", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.NEARBY_WIFI_DEVICES", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
+    - {"action": "tap_text", "target": "Pair Companion"}
+    - {"action": "wait", "value": "3"}
+    - {"action": "wait_for_ui_text", "value": "Pair with your phone"}
+    - {"action": "assert_ui_text", "value": "Step 5 of"}
+    - {"action": "assert_ui_text", "value": "point this camera at the QR code"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
+    - {"action": "assert_ui_text", "value": "Unpaired"}
+  visual_expectations:
+    - "Scanner screen shows step progress, instructions and a square live camera preview"
+    - "Back returns to Dashcam Home"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "Solid black square where the camera preview should be"

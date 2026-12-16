@@ -1,0 +1,233 @@
+# Primary value: record on the dashcam, watch, offload and review on the client.
+- id: "dashlink_core_00_launch_smoke"
+  project_id: "dashlink"
+  name: "Smoke: fresh launch, skip setup, Home and Settings open"
+  journey: "core"
+  driver: "androidworld"
+  tier: "smoke"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+  visual_expectations:
+    - "Onboarding appears, Skip reaches Home with theme and settings icons top right"
+    - "Settings opens and back returns"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_core_01_dashcam_record"
+  project_id: "dashlink"
+  name: "Dashcam: start blackout recording, check status, auto-resume"
+  journey: "core"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashcamService", "RecordingSession", "CameraCaptureEngine", "SegmentWriter", "SegmentLedger", "PartRecovery"]
+  timeout_sec: 300
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.CAMERA", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.RECORD_AUDIO", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_FINE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_COARSE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.POST_NOTIFICATIONS", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_CONNECT", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_SCAN", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_ADVERTISE", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.NEARBY_WIFI_DEVICES", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
+    - {"action": "tap_text", "target": "Start Driving / Blackout Mode"}
+    - {"action": "wait", "value": "2"}
+    - {"action": "tap_text_optional", "target": "Got it"}
+    - {"action": "wait", "value": "8"}
+    - {"action": "assert_ui_not_text", "value": "Start Driving|Pair Companion"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Enter Blackout Mode"}
+    - {"action": "assert_ui_text", "value": "Recording"}
+    - {"action": "tap_text", "target": "Status & Mic"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Dashcam status"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Mute microphone"}
+    - {"action": "tap_text", "target": "Back to black"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Enter Blackout Mode"}
+    - {"action": "relaunch"}
+    - {"action": "wait", "value": "4"}
+    - {"action": "assert_ui_not_text", "value": "Choose this device's role|Start Driving|Status & Mic|Status &amp; Mic"}
+  visual_expectations:
+    - "Blackout screen is pure black apart from a tiny dot (intentional, not a blank-screen bug)"
+    - "Dashcam Home then reports Recording and offers Enter Blackout Mode"
+    - "Status screen lists encoder, storage and mute microphone"
+    - "Relaunch goes straight back to the black recording screen"
+  forbidden_visuals:
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "'Attention' camera or encoder error card"
+    - "Blank white screen"
+
+- id: "dashlink_core_02_client_sample_live"
+  project_id: "dashlink"
+  name: "Client: sample dashcams and live view"
+  journey: "core"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text_optional", "target": "Explore with sample dashcams"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Front windshield"}
+    - {"action": "assert_ui_text", "value": "You are looking at sample data"}
+    - {"action": "assert_ui_text", "value": "Open Live View"}
+    - {"action": "tap_text", "target": "Open Live View"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Sample mode shows a placeholder preview."}
+    - {"action": "assert_ui_text", "value": "Front camera"}
+    - {"action": "tap_text", "target": "Cabin"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Cabin camera"}
+    - {"action": "tap_text", "target": "Save event"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Sample mode: no dashcam connected."}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Front windshield"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Rear window"}
+  visual_expectations:
+    - "Home hero card for Front windshield with storage bar and one primary Open Live View button"
+    - "Live screen with 16:9 placeholder, LIVE badge and Front/Cabin toggle"
+    - "Sample banner stays at the top without overlapping the top bar"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_core_03_sample_offload"
+  project_id: "dashlink"
+  name: "Client: download all and clear (sample)"
+  journey: "core"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text_optional", "target": "Explore with sample dashcams"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Front windshield"}
+    - {"action": "tap_text", "target": "Sync Clips"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Download all & clear|Download all &amp; clear"}
+    - {"action": "assert_ui_text", "value": "Keep locked clips on dashcam"}
+    - {"action": "tap_text", "target": "Resume"}
+    - {"action": "wait", "value": "5"}
+    - {"action": "wait_for_ui_text", "value": "Sample offload finished"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Front windshield"}
+  visual_expectations:
+    - "Queue rows move from downloading to cleared or kept with progress bars"
+    - "A finished status card appears and locked clips are kept on the dashcam"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_core_04_clip_review"
+  project_id: "dashlink"
+  name: "Client: browse clips, evidence details, copy-only editor"
+  journey: "core"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text_optional", "target": "Explore with sample dashcams"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Front windshield"}
+    - {"action": "tap_text", "target": "Details & Config"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Overview"}
+    - {"action": "tap_text", "target": "Clips"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Highway NH48"}
+    - {"action": "tap_text", "target": "Hard brake · 0.6 g"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Download this clip to play it"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "SHA-256"}
+    - {"action": "tap_text", "target": "Edit a copy"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Original clip (read-only)"}
+    - {"action": "assert_ui_text", "value": "Save as new copy"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Edit a copy"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Highway NH48"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Front windshield"}
+  visual_expectations:
+    - "Card grows into the dashcam detail with Overview, Clips and Events tabs"
+    - "Clip player shows a placeholder, telemetry row and SHA-256"
+    - "Editor keeps Save as new copy disabled for sample clips"
+    - "Each back step returns exactly one level"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"

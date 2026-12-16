@@ -1,0 +1,36 @@
+# Read-only source guards. No Gradle.
+- id: "dashlink_static_01_playsafe"
+  project_id: "dashlink"
+  name: "Static: Play-safe: install/delete permissions only in Dev and Git; updater never in Prod"
+  journey: "static"
+  driver: "static_cmd"
+  tier: "smoke"
+  precondition: "none"
+  target_surface: "host"
+  component_tags: ["DashLink"]
+  command: "bash -c \"! git grep -qE 'REQUEST_(INSTALL|DELETE)_PACKAGES' -- androidApp/src/main androidApp/src/Prod shared/src && ! git grep -qE '(^ *implementation|ProdImplementation).*updater.android' -- '*.gradle.kts'\""
+  timeout_sec: 60
+
+- id: "dashlink_static_02_theme"
+  project_id: "dashlink"
+  name: "Static: No Follow-System theme option"
+  journey: "static"
+  driver: "static_cmd"
+  tier: "smoke"
+  precondition: "none"
+  target_surface: "host"
+  component_tags: ["DashLink"]
+  command: "bash -c \"! git grep -nE 'AppThemeMode[.]SYSTEM|Follow [Ss]ystem|isSystemInDarkTheme|MODE_NIGHT_FOLLOW_SYSTEM' -- '*.kt' '*.xml'\""
+  timeout_sec: 60
+
+- id: "dashlink_static_03_modules"
+  project_id: "dashlink"
+  name: "Static: Modules, app name resource and manifest label intact"
+  journey: "static"
+  driver: "static_cmd"
+  tier: "smoke"
+  precondition: "none"
+  target_surface: "host"
+  component_tags: ["DashLink"]
+  command: "bash -c \"for m in shared androidApp desktopApp baselineprofile; do grep -q :$m settings.gradle.kts || exit 1; done; grep -q app_name androidApp/build.gradle.kts && grep -q '@string/app_name' androidApp/src/main/AndroidManifest.xml\""
+  timeout_sec: 60

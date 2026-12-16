@@ -1,0 +1,188 @@
+# Adaptive setup guide: branching, in-app back, skip, re-run. Emulator only (clears data).
+- id: "dashlink_onboarding_01_companion_branch"
+  project_id: "dashlink"
+  name: "Onboarding: Companion branch, back, finish, persists"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Auto-Offload & Self-Hosted Backup"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Connect your dashcam"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Preview with sample dashcams"}
+    - {"action": "assert_ui_text", "value": "Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Your Companion is ready"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Auto-Offload & Self-Hosted Backup|Auto-Offload &amp; Self-Hosted Backup"}
+    - {"action": "tap_text", "target": "Open Companion Home"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "relaunch"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+  visual_expectations:
+    - "Role step shows Dashcam and Companion choice cards"
+    - "Companion branch: Home focus, then pairing setup items, then a ready summary with the chosen focus"
+    - "Finishing lands on the unpaired Home hero and relaunch does not show onboarding again"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "Setup step content clipped under the bottom action button"
+
+- id: "dashlink_onboarding_02_dashcam_branch"
+  project_id: "dashlink"
+  name: "Onboarding: Dashcam branch with manual-start preset"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime", "DashcamService"]
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.CAMERA", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.RECORD_AUDIO", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_FINE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.ACCESS_COARSE_LOCATION", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.POST_NOTIFICATIONS", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Permissions & OEM survival|Permissions &amp; OEM survival"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Loop storage & blackout preset|Loop storage &amp; blackout preset"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "1080p + Impact Lock (Manual Start)"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair with your Companion"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Dashcam HOME launcher (optional)"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Your dashcam is ready"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Dashcam (Windshield)"}
+    - {"action": "assert_ui_text", "value": "1080p + Impact Lock · Manual Start"}
+    - {"action": "tap_text", "target": "Open Dashcam Home"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
+    - {"action": "assert_ui_text", "value": "Unpaired"}
+    - {"action": "relaunch"}
+    - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
+  visual_expectations:
+    - "Permissions step shows Camera, Microphone, Location and Notifications as done"
+    - "Ready summary shows role Dashcam and the manual-start preset"
+    - "Dashcam Home shows Idle status, storage bar and one large Start Driving button"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_onboarding_03_skip_and_rerun"
+  project_id: "dashlink"
+  name: "Onboarding: skip, Settings re-run guide, skip again"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Re-run Setup Guide"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "relaunch"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+  visual_expectations:
+    - "Skip goes straight to the Companion Home"
+    - "Re-run Setup Guide reopens the role choice step"
+    - "Skipping again returns to Home and stays there after relaunch"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_onboarding_04_pair_detour"
+  project_id: "dashlink"
+  name: "Onboarding: returning from Pair now keeps the current step"
+  journey: "onboarding"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  privacy_blur: true
+  steps:
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_CONNECT", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_SCAN", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.BLUETOOTH_ADVERTISE", "screenshot": false}
+    - {"action": "grant_permission", "value": "android.permission.NEARBY_WIFI_DEVICES", "screenshot": false}
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Connect your dashcam"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Pair now"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Show this to the dashcam"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Connect your dashcam|Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
+    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+  visual_expectations:
+    - "Back from the pairing QR returns to the same onboarding pairing step, not the first step"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"

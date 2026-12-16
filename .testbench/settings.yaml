@@ -1,0 +1,180 @@
+# Theme persistence, diagnostics, About, back parity, role switch. No export/import exists in-app.
+- id: "dashlink_settings_01_theme_persist"
+  project_id: "dashlink"
+  name: "Theme: dark and light persist across relaunch"
+  journey: "settings"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text_optional", "target": "Switch to dark theme"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Switch to light theme"}
+    - {"action": "relaunch"}
+    - {"action": "assert_ui_text", "value": "Switch to light theme"}
+    - {"action": "tap_text", "target": "Switch to light theme"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Switch to dark theme"}
+    - {"action": "relaunch"}
+    - {"action": "assert_ui_text", "value": "Switch to dark theme"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "assert_ui_text", "value": "Dark theme"}
+    - {"action": "assert_ui_not_text", "value": "Follow System|System default"}
+  visual_expectations:
+    - "Whole app switches between dark and light with a circular reveal"
+    - "The chosen theme is still applied after each relaunch"
+    - "Settings offers only a Dark theme switch, no system option"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "Unreadable text or mixed light and dark surfaces"
+
+- id: "dashlink_settings_02_diagnostics_about"
+  project_id: "dashlink"
+  name: "Settings: Diagnostics & Logs and About"
+  journey: "settings"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Diagnostics & Logs"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Stays on this device"}
+    - {"action": "assert_ui_text", "value": "Local crash & diagnostic logs|Local crash &amp; diagnostic logs"}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text", "target": "About"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Recordings stay on your devices. No account, no cloud."}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Re-run Setup Guide"}
+  visual_expectations:
+    - "Diagnostics screen shows the local-only notice and log controls"
+    - "About shows the DashLink description and version"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_settings_03_back_parity"
+  project_id: "dashlink"
+  name: "Back: system key and toolbar arrow unwind the same way"
+  journey: "settings"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Diagnostics & Logs"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Re-run Setup Guide"}
+    - {"action": "press_back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "swipe_up"}
+    - {"action": "tap_text", "target": "Diagnostics & Logs"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Re-run Setup Guide"}
+    - {"action": "tap_text", "target": "Back"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
+  visual_expectations:
+    - "System back and toolbar back both go Diagnostics, Settings, Home with matching transitions"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_settings_04_role_switch"
+  project_id: "dashlink"
+  name: "Settings: switching to Dashcam restarts role setup"
+  journey: "settings"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text", "target": "Settings"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "This phone is a"}
+    - {"action": "tap_text", "target": "Dashcam"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "Permissions & OEM survival|Permissions &amp; OEM survival"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
+  visual_expectations:
+    - "Choosing Dashcam reopens setup with Dashcam preselected"
+    - "Skip lands on Dashcam Home"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"

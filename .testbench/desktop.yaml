@@ -1,0 +1,22 @@
+# Compose Desktop attach check. No UIA child text without jdk.accessibility, so visual only.
+- id: "dashlink_desktop_01_window"
+  project_id: "dashlink"
+  name: "Desktop: DashLink window is up"
+  journey: "release_smoke"
+  driver: "desktop_cua"
+  tier: "smoke"
+  precondition: "logged_in"
+  target_surface: "desktop"
+  destructive: false
+  component_tags: ["DashLink"]
+  privacy_blur: true
+  steps:
+    - {"action": "assert_window", "target": "DashLink"}
+    - {"action": "wait", "value": "2"}
+  visual_expectations:
+    - "DashLink window shows its title bar and either setup or Home content, fully painted"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "Java exception dialog"
