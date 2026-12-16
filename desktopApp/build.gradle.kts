@@ -50,6 +50,7 @@ compose.desktop {
       linux { packageName = if (isDevVariant) "dashlink-debug" else "dashlink" }
       windows {
         menuGroup = if (isDevVariant) "DashLink [D]" else "DashLink"
+        iconFile.set(project.file("icons/app.ico"))
         shortcut = true
         perUserInstall = true
         upgradeUuid =

@@ -9,7 +9,7 @@
     <item name="windowSplashScreenBackground">@color/splash_background</item>
     <!-- The icon has a white camera body, so it needs its navy disc on the light canvas. -->
     <item name="windowSplashScreenIconBackgroundColor">@color/splash_icon_background</item>
-    <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    <item name="windowSplashScreenAnimatedIcon">@drawable/splash_icon_nb3</item>
     <item name="postSplashScreenTheme">@android:style/Theme.Material.NoActionBar</item>
   </style>
 </resources>
