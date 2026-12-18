@@ -31,7 +31,6 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
     val scope = rememberCoroutineScope()
     val theme by env.prefs.theme.collectAsState()
     val role by env.prefs.role.collectAsState()
-    val priority by env.prefs.companionPriority.collectAsState()
     val preset by env.prefs.dashcamLoopPreset.collectAsState()
     val permissions by env.dashSetup.permissions.collectAsState()
     val batteryUnrestricted by env.dashSetup.batteryUnrestricted.collectAsState()
@@ -46,7 +45,6 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         platform = env.platform,
         theme = theme,
         initialRole = role,
-        initialPriority = priority,
         initialPreset = preset,
         deviceVendor = env.deviceVendor.ifBlank { "Android" },
         permissions = permissions,
@@ -72,9 +70,8 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
           onRequestLinkPermissions = env.requestLinkPermissions,
           onOpenPairQr = { nav.open(ShowPairQr) },
           onStartSample = { scope.launch { env.sample.start() } },
-          onComplete = { chosenRole, chosenPriority, chosenPreset ->
+          onComplete = { chosenRole, chosenPreset ->
             env.prefs.setRole(chosenRole)
-            env.prefs.setCompanionPriority(chosenPriority)
             env.prefs.setDashcamLoopPreset(chosenPreset)
             env.prefs.setOnboardingCompleted(true)
             if (chosenRole == AppRole.Dashcam && env.platform.canBeDashcam) {

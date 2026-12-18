@@ -406,7 +406,7 @@ private fun HealthSummaryCard(dashcam: Dashcam, onOpenSettings: () -> Unit) {
       Box(Modifier.size(9.dp).clip(CircleShape).background(healthDot))
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text("Dashcam health", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
-        Text(summary, style = MaterialTheme.typography.bodySmall.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(summary, style = MaterialTheme.typography.bodySmall.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       Surface(
         onClick = onOpenSettings,

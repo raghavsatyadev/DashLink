@@ -36,7 +36,6 @@ fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
   entry<Home> {
     val scope = rememberCoroutineScope()
     val theme by env.prefs.theme.collectAsState()
-    val priority by env.prefs.companionPriority.collectAsState()
     val sampleActive by env.sample.active.collectAsState()
     val peers by env.link.peers.collectAsState()
     val state by env.link.linkState.collectAsState()
@@ -49,7 +48,6 @@ fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
     HomeScreen(
       dashcams = dashcams,
       latestClips = latestClips,
-      priority = priority,
       theme = theme,
       onTheme = env.prefs::setTheme,
       onOpen = { nav.open(DashcamDetail(it.id)) },

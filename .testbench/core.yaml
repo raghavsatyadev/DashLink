@@ -64,7 +64,7 @@
     - {"action": "wait", "value": "2"}
     - {"action": "tap_text_optional", "target": "Got it"}
     - {"action": "wait", "value": "8"}
-    - {"action": "assert_ui_not_text", "value": "Start Driving|Pair Companion"}
+    - {"action": "assert_ui_not_text", "value": "Start Driving|Pair device"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Enter Blackout Mode"}
@@ -198,7 +198,7 @@
     - {"action": "tap_text_optional", "target": "Explore with sample dashcams"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Front windshield"}
-    - {"action": "tap_text", "target": "Details & Config"}
+    - {"action": "tap_text", "target": "Details"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Overview"}
     - {"action": "tap_text", "target": "Clips"}

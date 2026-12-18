@@ -8,7 +8,7 @@ import kotlinx.serialization.modules.polymorphic
 
 // ---- Shared ------------------------------------------------------------------------------------
 
-/** Adaptive branching onboarding journey (role, prerequisites, pairing, and Home focus). */
+/** Adaptive branching onboarding journey (role, prerequisites and pairing). */
 @Serializable data object Onboarding : NavKey
 
 /** Android first run: this phone becomes a Dashcam or a Companion. Desktop never shows it. */

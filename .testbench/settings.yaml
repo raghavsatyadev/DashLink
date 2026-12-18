@@ -167,7 +167,7 @@
     - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Permissions & OEM survival|Permissions &amp; OEM survival"}
+    - {"action": "assert_ui_text", "value": "Permissions & battery|Permissions &amp; battery"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}

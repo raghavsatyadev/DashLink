@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -138,7 +138,7 @@ fun DashcamHomeScreen(
         Button(
           onClick = onStartDriving,
           shapes = ButtonDefaults.shapes(),
-          modifier = Modifier.fillMaxWidth().height(56.dp),
+          modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
         ) {
           Icon(DashIcons.Videocam, contentDescription = null, modifier = Modifier.size(22.dp))
           Spacer(Modifier.width(10.dp))
@@ -165,7 +165,7 @@ fun DashcamHomeScreen(
       ) {
         Icon(DashIcons.Wifi, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Pair Companion", maxLines = 1, softWrap = false)
+        Text("Pair device", maxLines = 1, softWrap = false)
       }
       OutlinedButton(
         onClick = onOpenStatus,

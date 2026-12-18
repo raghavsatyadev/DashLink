@@ -16,9 +16,7 @@
     - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
-    - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "Auto-Offload & Self-Hosted Backup"}
+    - {"action": "assert_ui_text", "value": "What your Companion does"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam"}
@@ -27,14 +25,14 @@
     - {"action": "assert_ui_text", "value": "Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
     - {"action": "tap_text", "target": "Back"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
+    - {"action": "assert_ui_text", "value": "What your Companion does"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Your Companion is ready"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Auto-Offload & Self-Hosted Backup|Auto-Offload &amp; Self-Hosted Backup"}
+    - {"action": "assert_ui_text", "value": "Companion Viewer"}
     - {"action": "tap_text", "target": "Open Companion Home"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -43,7 +41,7 @@
     - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
   visual_expectations:
     - "Role step shows Dashcam and Companion choice cards with their badges written horizontally"
-    - "Companion branch: Home focus, then pairing setup items, then a ready summary with the chosen focus"
+    - "Companion branch: one page that lists everything included (nothing to pick), then pairing setup items, then a ready summary"
     - "Finishing lands on the unpaired Home hero and relaunch does not show onboarding again"
   forbidden_visuals:
     - "Blank white or black screen after launch"
@@ -74,7 +72,7 @@
     - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Permissions & OEM survival|Permissions &amp; OEM survival"}
+    - {"action": "assert_ui_text", "value": "Permissions & battery|Permissions &amp; battery"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Loop storage & blackout preset|Loop storage &amp; blackout preset"}
@@ -169,8 +167,6 @@
     - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "Auto-Offload & Self-Hosted Backup"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam"}
@@ -186,10 +182,10 @@
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Your Companion is ready"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Auto-Offload & Self-Hosted Backup|Auto-Offload &amp; Self-Hosted Backup"}
+    - {"action": "assert_ui_text", "value": "Companion Viewer"}
   visual_expectations:
     - "Back from the pairing QR returns to the same onboarding pairing step, not the first step"
-    - "The ready summary still shows the Auto-Offload focus chosen before the detour"
+    - "The ready summary shows the Companion role after the detour"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"
@@ -269,12 +265,12 @@
     - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Pick your Home screen focus"}
+    - {"action": "assert_ui_text", "value": "What your Companion does"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Choose this device's role"}
   visual_expectations:
-    - "System Back on the Home focus step shows the role step again instead of leaving the app"
+    - "System Back on the features step shows the role step again instead of leaving the app"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"

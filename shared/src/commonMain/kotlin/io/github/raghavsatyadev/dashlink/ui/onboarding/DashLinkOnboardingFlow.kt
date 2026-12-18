@@ -8,7 +8,6 @@ import io.github.raghavsatyadev.appkit.onboarding.OnboardingAnswers
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingFlowState
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingJourneyGraph
 import io.github.raghavsatyadev.dashlink.AppRole
-import io.github.raghavsatyadev.dashlink.CompanionPriority
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
 
 /**
@@ -39,7 +38,6 @@ class DashLinkOnboardingFlow(initialState: DashLinkOnboardingState) : ViewModel(
       onComplete = { answers ->
         latestActions.onComplete(
           resolvedRole(latestState.platform, answers),
-          CompanionPriority.fromId(answers.selectedOption(STEP_COMP_PRIORITY)),
           DashcamLoopPreset.fromId(answers.selectedOption(STEP_DASH_PRESET)),
         )
       },
@@ -58,7 +56,6 @@ class DashLinkOnboardingFlow(initialState: DashLinkOnboardingState) : ViewModel(
       else ROLE_COMPANION
     return OnboardingAnswers()
       .withOption(STEP_ROLE, roleId)
-      .withOption(STEP_COMP_PRIORITY, state.initialPriority.id)
       .withOption(STEP_DASH_PRESET, state.initialPreset.id)
   }
 }

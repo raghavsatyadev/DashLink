@@ -10,7 +10,6 @@ import io.github.raghavsatyadev.appkit.theme.AppThemeMode
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppRole
-import io.github.raghavsatyadev.dashlink.CompanionPriority
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
 import io.github.raghavsatyadev.dashlink.pairing.ClientPairStatus
 import io.github.raghavsatyadev.dashlink.pairing.DashPairStatus
@@ -22,7 +21,6 @@ data class DashLinkOnboardingState(
   val platform: AppPlatform,
   val theme: AppThemeMode,
   val initialRole: AppRole? = null,
-  val initialPriority: CompanionPriority = CompanionPriority.LiveView,
   val initialPreset: DashcamLoopPreset = DashcamLoopPreset.Balanced,
   val deviceVendor: String = "Android",
   val permissions: Map<DashPermission, Boolean> = emptyMap(),
@@ -45,7 +43,7 @@ data class DashLinkOnboardingActions(
   val onRequestLinkPermissions: () -> Unit = {},
   val onOpenPairQr: () -> Unit = {},
   val onStartSample: () -> Unit = {},
-  val onComplete: (AppRole, CompanionPriority, DashcamLoopPreset) -> Unit = { _, _, _ -> },
+  val onComplete: (AppRole, DashcamLoopPreset) -> Unit = { _, _ -> },
   val onSkip: (AppRole) -> Unit = {},
 )
 
@@ -53,8 +51,8 @@ data class DashLinkOnboardingActions(
  * Adaptive branching onboarding for DashLink powered by AppKit's [OnboardingFlowScaffold].
  *
  * Step 1 selects Dashcam vs Companion (skipped on Desktop, which is always Companion), then
- * dynamically branches to configure permissions, OEM survival, storage presets, pairing, and Home
- * focus right inside onboarding.
+ * dynamically branches to configure permissions, OEM survival, storage presets and pairing right
+ * inside onboarding.
  */
 @Composable
 fun DashLinkOnboardingScreen(

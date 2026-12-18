@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -43,7 +44,6 @@ import io.github.raghavsatyadev.appkit.nav3.sharedContainer
 import io.github.raghavsatyadev.appkit.onboarding.DeviceLinkGraphic
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
-import io.github.raghavsatyadev.dashlink.CompanionPriority
 import io.github.raghavsatyadev.dashlink.sample.Clip
 import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
@@ -66,14 +66,13 @@ fun dashcamContainerKey(id: String) = "dashcam-card-$id"
 
 /**
  * De-convoluted Companion Home: focuses on the primary paired Dashcam Live Status Hero Card with
- * ONE priority-tailored CTA ("Open Live View" / "Sync Clips", or "Pair Dashcam" when unpaired)
+ * ONE main action ("Open Live View", or "Pair Dashcam" when unpaired), Sync Clips beside it,
  * plus a compact latest-clips strip.
  */
 @Composable
 fun HomeScreen(
   dashcams: List<Dashcam>,
   latestClips: List<Clip> = emptyList(),
-  priority: CompanionPriority = CompanionPriority.LiveView,
   theme: AppThemeMode = AppThemeMode.DARK,
   onTheme: (AppThemeMode) -> Unit = {},
   onOpen: (Dashcam) -> Unit,
@@ -99,7 +98,6 @@ fun HomeScreen(
     } else {
       PrimaryDashcamHeroCard(
         dashcam = primary,
-        priority = priority,
         onOpen = { onOpen(primary) },
         onLive = { onLive(primary) },
         onSync = { onSync(primary) },
@@ -160,7 +158,7 @@ private fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
       Button(
         onClick = onAdd,
         shapes = ButtonDefaults.shapes(),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       ) {
         Icon(DashIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(8.dp))
@@ -178,7 +176,6 @@ private fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
 @Composable
 private fun PrimaryDashcamHeroCard(
   dashcam: Dashcam,
-  priority: CompanionPriority,
   onOpen: () -> Unit,
   onLive: () -> Unit,
   onSync: () -> Unit,
@@ -186,7 +183,6 @@ private fun PrimaryDashcamHeroCard(
   val stateDot = stateDotColor(dashcam.state)
   val total = dashcam.storageTotalGb.coerceAtLeast(1f)
   val usedFraction = (dashcam.storageUsedGb / total).coerceIn(0f, 1f)
-  val primaryIsLive = priority == CompanionPriority.LiveView
 
   InstrumentCard(
     onClick = onOpen,
@@ -194,32 +190,29 @@ private fun PrimaryDashcamHeroCard(
     modifier = Modifier.sharedContainer(dashcamContainerKey(dashcam.id)),
   ) {
     Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-      ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-          Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(stateDot))
-            Text(
-              dashcam.name,
-              style = MaterialTheme.typography.headlineSmall,
-              fontWeight = FontWeight.SemiBold,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
+      // The name gets the full width; the link pill sits beside the shorter status line.
+      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          Box(Modifier.size(10.dp).clip(CircleShape).background(stateDot))
+          Text(
+            dashcam.name,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Text(
             "${dashcam.state.label} · ${dashcam.model}",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
           )
+          StatusPill(dashcam.transport.label)
         }
-        Spacer(Modifier.width(8.dp))
-        StatusPill(dashcam.transport.label)
       }
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -239,18 +232,18 @@ private fun PrimaryDashcamHeroCard(
       }
 
       Button(
-        onClick = if (primaryIsLive) onLive else onSync,
+        onClick = onLive,
         shapes = ButtonDefaults.shapes(),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       ) {
         Icon(
-          imageVector = if (primaryIsLive) DashIcons.Play else DashIcons.Download,
+          imageVector = DashIcons.Play,
           contentDescription = null,
           modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(8.dp))
         Text(
-          text = if (primaryIsLive) "Open Live View" else "Sync Clips",
+          text = "Open Live View",
           style = MaterialTheme.typography.titleSmall,
         )
       }
@@ -260,18 +253,18 @@ private fun PrimaryDashcamHeroCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         OutlinedButton(
-          onClick = if (primaryIsLive) onSync else onLive,
+          onClick = onSync,
           shapes = ButtonDefaults.shapes(),
           modifier = Modifier.weight(1f),
         ) {
-          Text(if (primaryIsLive) "Sync Clips" else "Live View", maxLines = 1, softWrap = false)
+          Text("Sync Clips", maxLines = 1, softWrap = false)
         }
         OutlinedButton(
           onClick = onOpen,
           shapes = ButtonDefaults.shapes(),
           modifier = Modifier.weight(1f),
         ) {
-          Text("Details & Config", maxLines = 1, softWrap = false)
+          Text("Details", maxLines = 1, softWrap = false)
         }
       }
     }
@@ -406,7 +399,6 @@ private fun HomeLightPreview() =
     HomeScreen(
       dashcams = SampleData.dashcams,
       latestClips = SampleData.clips,
-      priority = CompanionPriority.LiveView,
       theme = AppThemeMode.LIGHT,
       onOpen = {},
       onLive = {},
@@ -422,7 +414,6 @@ private fun HomeDarkPreview() =
     HomeScreen(
       dashcams = SampleData.dashcams,
       latestClips = SampleData.clips,
-      priority = CompanionPriority.AutoOffload,
       theme = AppThemeMode.DARK,
       onOpen = {},
       onLive = {},

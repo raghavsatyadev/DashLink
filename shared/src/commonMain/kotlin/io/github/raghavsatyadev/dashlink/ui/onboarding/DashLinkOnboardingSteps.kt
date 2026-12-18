@@ -14,7 +14,6 @@ import io.github.raghavsatyadev.appkit.onboarding.ShieldPulseGraphic
 import io.github.raghavsatyadev.appkit.onboarding.SparkFocusGraphic
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppRole
-import io.github.raghavsatyadev.dashlink.CompanionPriority
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
 import io.github.raghavsatyadev.dashlink.pairing.ClientPairStatus
 import io.github.raghavsatyadev.dashlink.pairing.DashPairStatus
@@ -25,7 +24,7 @@ internal const val STEP_ROLE = "role"
 internal const val STEP_DASH_PERMS = "dash_permissions"
 internal const val STEP_DASH_PRESET = "dash_preset"
 internal const val STEP_DASH_PAIR = "dash_pair"
-internal const val STEP_COMP_PRIORITY = "companion_priority"
+internal const val STEP_COMP_FEATURES = "companion_features"
 internal const val STEP_COMP_PAIR = "companion_pair"
 internal const val STEP_READY = "ready"
 
@@ -54,9 +53,9 @@ internal fun buildDashLinkSteps(
     add(dashcamPairStep(state, actions))
     add(dashcamReadyStep(state, answers))
   } else {
-    add(companionPriorityStep())
+    add(companionFeaturesStep())
     add(companionPairStep(state, actions))
-    add(companionReadyStep(state, answers))
+    add(companionReadyStep(state))
   }
 }
 
@@ -65,7 +64,7 @@ private fun roleChoiceStep(): OnboardingStep.ChoiceStep =
     id = STEP_ROLE,
     eyebrow = "Welcome to DashLink",
     title = "Choose this device's role",
-    subtitle = "Your selection adapts the setup steps and home screen automatically.",
+    subtitle = "This only sets up this device. You can change the role later in Settings.",
     media = OnboardingMedia.Graphic { DashcamWindshieldGraphic(it) },
     options =
       listOf(
@@ -104,8 +103,8 @@ private fun dashcamPermissionsStep(
   return OnboardingStep.SetupStep(
     id = STEP_DASH_PERMS,
     eyebrow = "Dashcam · Step 1",
-    title = "Permissions & OEM survival",
-    subtitle = "Grant camera and background survival right here so recording stays reliable.",
+    title = "Permissions & battery",
+    subtitle = "Allow the camera and background use here so recording doesn't stop.",
     media = OnboardingMedia.Graphic { ShieldPulseGraphic(it) },
     items =
       listOf(
@@ -281,39 +280,18 @@ private fun dashcamReadyStep(
   )
 }
 
-private fun companionPriorityStep(): OnboardingStep.ChoiceStep =
-  OnboardingStep.ChoiceStep(
-    id = STEP_COMP_PRIORITY,
+private fun companionFeaturesStep(): OnboardingStep.WalkthroughStep =
+  OnboardingStep.WalkthroughStep(
+    id = STEP_COMP_FEATURES,
     eyebrow = "Companion · Step 1",
-    title = "Pick your Home screen focus",
-    subtitle = "We'll highlight your #1 action on Home and tuck advanced tools neatly into detail tabs.",
-    media =
-      OnboardingMedia.Video(
-        source =
-          OnboardingVideoSource(
-            uri = "",
-            title = "Live preview & instant offload",
-            subtitle = "One hero card on Home, zero clutter.",
-            durationLabel = "0:10",
-          ),
-        caption = "Adapts your Home primary CTA",
-        fallbackGraphic = { DeviceLinkGraphic(it) },
-      ),
-    options =
+    title = "What your Companion does",
+    subtitle = "Everything below is included. Next, a short setup.",
+    media = OnboardingMedia.Graphic { DeviceLinkGraphic(it) },
+    highlights =
       listOf(
-        OnboardingOption(
-          id = CompanionPriority.LiveView.id,
-          title = CompanionPriority.LiveView.label,
-          subtitle = "Hero button opens live road/cabin feed with 1-tap event locking.",
-          icon = DashIcons.Play,
-          badge = "Recommended",
-        ),
-        OnboardingOption(
-          id = CompanionPriority.AutoOffload.id,
-          title = CompanionPriority.AutoOffload.label,
-          subtitle = "Hero button starts SHA-256 verified clip downloads & Immich/WebDAV sync.",
-          icon = DashIcons.Download,
-        ),
+        "Live road and cabin view, with one tap to lock an event.",
+        "Verified clip downloads, plus backup to your own Immich or WebDAV server.",
+        "Change dashcam settings from here, without touching the windshield phone.",
       ),
   )
 
@@ -389,11 +367,7 @@ private fun companionPairStep(
   )
 }
 
-private fun companionReadyStep(
-  state: DashLinkOnboardingState,
-  answers: OnboardingAnswers,
-): OnboardingStep.ReadyStep {
-  val priority = CompanionPriority.fromId(answers.selectedOption(STEP_COMP_PRIORITY))
+private fun companionReadyStep(state: DashLinkOnboardingState): OnboardingStep.ReadyStep {
   val linkText =
     when {
       state.hasPairedDashcam || state.clientPairStatus is ClientPairStatus.Done -> "Dashcam paired"
@@ -410,7 +384,6 @@ private fun companionReadyStep(
     summaryItems =
       listOf(
         OnboardingSummaryHighlight("Role", "Companion Viewer", DashIcons.Phone),
-        OnboardingSummaryHighlight("Home focus", priority.label, DashIcons.Play),
         OnboardingSummaryHighlight("Connection", linkText, DashIcons.Wifi),
       ),
   )

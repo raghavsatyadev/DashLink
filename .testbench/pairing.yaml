@@ -76,7 +76,7 @@
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
-    - {"action": "tap_text", "target": "Pair Companion"}
+    - {"action": "tap_text", "target": "Pair device"}
     - {"action": "wait", "value": "3"}
     - {"action": "wait_for_ui_text", "value": "Pair with your phone"}
     - {"action": "assert_ui_text", "value": "Step 5 of"}

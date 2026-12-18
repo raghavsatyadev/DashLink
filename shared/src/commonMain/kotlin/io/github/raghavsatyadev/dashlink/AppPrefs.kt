@@ -20,16 +20,6 @@ enum class AppPlatform {
     get() = this == Android
 }
 
-/** Primary companion workflow chosen in onboarding; shapes the Home hero CTA. */
-enum class CompanionPriority(val id: String, val label: String) {
-  LiveView("live_view", "Live View & Instant Clip Download"),
-  AutoOffload("auto_offload", "Auto-Offload & Self-Hosted Backup");
-
-  companion object {
-    fun fromId(id: String?): CompanionPriority = entries.find { it.id == id } ?: LiveView
-  }
-}
-
 /** Dashcam storage loop & blackout auto-start preset chosen in onboarding. */
 enum class DashcamLoopPreset(val id: String, val label: String, val autoBlackout: Boolean) {
   Balanced("balanced", "1080p Loop · Auto Blackout", true),
@@ -51,10 +41,6 @@ class AppPrefs(private val settings: Settings = Settings()) {
     MutableStateFlow(settings.getStringOrNull(KEY_ROLE)?.let { r -> AppRole.entries.find { it.name == r } })
   val role: StateFlow<AppRole?> = _role.asStateFlow()
 
-  private val _companionPriority =
-    MutableStateFlow(CompanionPriority.fromId(settings.getStringOrNull(KEY_COMPANION_PRIORITY)))
-  val companionPriority: StateFlow<CompanionPriority> = _companionPriority.asStateFlow()
-
   private val _dashcamLoopPreset =
     MutableStateFlow(DashcamLoopPreset.fromId(settings.getStringOrNull(KEY_DASHCAM_PRESET)))
   val dashcamLoopPreset: StateFlow<DashcamLoopPreset> = _dashcamLoopPreset.asStateFlow()
@@ -73,11 +59,6 @@ class AppPrefs(private val settings: Settings = Settings()) {
   fun setRole(role: AppRole) {
     settings.putString(KEY_ROLE, role.name)
     _role.value = role
-  }
-
-  fun setCompanionPriority(priority: CompanionPriority) {
-    settings.putString(KEY_COMPANION_PRIORITY, priority.id)
-    _companionPriority.value = priority
   }
 
   fun setDashcamLoopPreset(preset: DashcamLoopPreset) {
@@ -113,7 +94,6 @@ class AppPrefs(private val settings: Settings = Settings()) {
     const val KEY_SAMPLE = "sample_mode"
     const val KEY_DASH_READY = "dash_ready"
     const val KEY_ONBOARDING_DONE = "onboarding_done"
-    const val KEY_COMPANION_PRIORITY = "companion_priority"
     const val KEY_DASHCAM_PRESET = "dashcam_preset"
     const val KEY_AA_PREVIEW_DRIVING = "aa_preview_while_driving"
   }
