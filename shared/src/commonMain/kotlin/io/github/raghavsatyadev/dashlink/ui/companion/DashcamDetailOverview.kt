@@ -1,7 +1,12 @@
 package io.github.raghavsatyadev.dashlink.ui.companion
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,15 +33,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.LinkTransport
 import io.github.raghavsatyadev.dashlink.sample.RecordingState
@@ -95,7 +99,8 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
     border = BorderStroke(1.dp, border),
   ) {
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(ViewfinderGlow, ViewfinderBg)))) {
-      ViewfinderReticle(Modifier.fillMaxSize())
+      val isRecording = dashcam.state == RecordingState.Recording
+      ViewfinderReticle(recording = isRecording, modifier = Modifier.fillMaxSize())
 
       Row(
         modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
@@ -103,7 +108,18 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
       ) {
         ViewfinderBadge {
-          Box(Modifier.size(8.dp).clip(CircleShape).background(badgeDot))
+          val pulseAlpha =
+            if (isRecording && animationsEnabled()) {
+              rememberInfiniteTransition(label = "recDot")
+                .animateFloat(
+                  initialValue = 0.35f,
+                  targetValue = 1f,
+                  animationSpec = infiniteRepeatable(tween(850, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+                  label = "recDotAlpha",
+                )
+                .value
+            } else 1f
+          Box(Modifier.size(8.dp).clip(CircleShape).background(badgeDot.copy(alpha = pulseAlpha)))
           Text(
             badgeText,
             color = Color.White,
@@ -190,35 +206,6 @@ private fun ViewfinderBadge(content: @Composable () -> Unit) {
     ) {
       content()
     }
-  }
-}
-
-@Composable
-private fun ViewfinderReticle(modifier: Modifier = Modifier) {
-  Canvas(modifier) {
-    val inset = 22.dp.toPx()
-    val arm = 18.dp.toPx()
-    val stroke = 1.5.dp.toPx()
-    val bracketColor = Color.White.copy(alpha = 0.28f)
-    val tickColor = Color.White.copy(alpha = 0.16f)
-    val w = size.width
-    val h = size.height
-
-    fun corner(x: Float, y: Float, dx: Float, dy: Float) {
-      drawLine(bracketColor, Offset(x, y), Offset(x + dx, y), stroke, StrokeCap.Round)
-      drawLine(bracketColor, Offset(x, y), Offset(x, y + dy), stroke, StrokeCap.Round)
-    }
-    corner(inset, inset, arm, arm)
-    corner(w - inset, inset, -arm, arm)
-    corner(inset, h - inset, arm, -arm)
-    corner(w - inset, h - inset, -arm, -arm)
-
-    val midY = h * 0.5f
-    val midX = w * 0.5f
-    drawLine(tickColor, Offset(inset, midY), Offset(inset + 10.dp.toPx(), midY), stroke, StrokeCap.Round)
-    drawLine(tickColor, Offset(w - inset - 10.dp.toPx(), midY), Offset(w - inset, midY), stroke, StrokeCap.Round)
-    drawLine(tickColor, Offset(midX - 8.dp.toPx(), midY), Offset(midX + 8.dp.toPx(), midY), stroke, StrokeCap.Round)
-    drawLine(tickColor, Offset(midX, midY - 8.dp.toPx()), Offset(midX, midY + 8.dp.toPx()), stroke, StrokeCap.Round)
   }
 }
 
