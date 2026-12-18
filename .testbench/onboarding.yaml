@@ -13,34 +13,34 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "What your Companion does"}
+    - {"action": "assert_ui_text", "value": "Your dashcam, on this phone"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Preview with sample dashcams"}
-    - {"action": "assert_ui_text", "value": "Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
+    - {"action": "assert_ui_text", "value": "No dashcam yet?"}
+    - {"action": "assert_ui_text", "value": "Pair with a code"}
     - {"action": "tap_text", "target": "Back"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "What your Companion does"}
+    - {"action": "assert_ui_text", "value": "Your dashcam, on this phone"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Your Companion is ready"}
+    - {"action": "assert_ui_text", "value": "You can pair any time"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Companion Viewer"}
-    - {"action": "tap_text", "target": "Open Companion Home"}
+    - {"action": "assert_ui_text", "value": "Not paired yet"}
+    - {"action": "tap_text", "target": "Open Home"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "relaunch"}
     - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
-    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+    - {"action": "assert_ui_not_text", "value": "What is this phone for?"}
   visual_expectations:
-    - "Role step shows Dashcam and Companion choice cards with their badges written horizontally"
+    - "Role step shows Dashcam and Companion choice cards and the windshield drawing"
     - "Companion branch: one page that lists everything included (nothing to pick), then pairing setup items, then a ready summary"
     - "Finishing lands on the unpaired Home hero and relaunch does not show onboarding again"
   forbidden_visuals:
@@ -68,28 +68,32 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
-    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
+    - {"action": "tap_text", "target": "Dashcam"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Permissions & battery|Permissions &amp; battery"}
+    - {"action": "assert_ui_text", "value": "Allow recording"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Loop storage & blackout preset|Loop storage &amp; blackout preset"}
+    - {"action": "assert_ui_text", "value": "Keep it recording"}
+    - {"action": "assert_ui_text", "value": "Open by itself after a restart"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "assert_ui_text", "value": "How should it record?"}
     - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "1080p + Impact Lock (Manual Start)"}
+    - {"action": "tap_text", "target": "1080p, you start it"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Pair with your Companion"}
+    - {"action": "assert_ui_text", "value": "Pair with your phone or PC"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Dashcam HOME launcher (optional)"}
+    - {"action": "assert_ui_text", "value": "Scan the pairing code"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Your dashcam is ready"}
+    - {"action": "assert_ui_text", "value": "The dashcam is ready"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Dashcam (Windshield)"}
-    - {"action": "assert_ui_text", "value": "1080p + Impact Lock · Manual Start"}
-    - {"action": "tap_text", "target": "Open Dashcam Home"}
+    - {"action": "assert_ui_text", "value": "Not paired yet"}
+    - {"action": "assert_ui_text", "value": "1080p, you start it"}
+    - {"action": "tap_text", "target": "Open dashcam"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
     - {"action": "assert_ui_text", "value": "Unpaired"}
@@ -97,7 +101,7 @@
     - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
   visual_expectations:
     - "Permissions step shows Camera, Microphone, Location and Notifications as done"
-    - "Ready summary shows role Dashcam and the manual-start preset"
+    - "Ready summary shows the manual-start preset"
     - "Dashcam Home shows Idle status, storage bar and one large Start Driving button"
   forbidden_visuals:
     - "Blank white or black screen after launch"
@@ -118,7 +122,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -130,7 +134,7 @@
     - {"action": "swipe_up"}
     - {"action": "tap_text", "target": "Re-run Setup Guide"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -147,7 +151,7 @@
 
 - id: "dashlink_onboarding_04_pair_detour"
   project_id: "dashlink"
-  name: "Onboarding: returning from Pair now keeps the current step"
+  name: "Onboarding: returning from Show code keeps the current step"
   journey: "onboarding"
   driver: "androidworld"
   tier: "nightly"
@@ -164,28 +168,28 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam"}
     - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "Pair now"}
+    - {"action": "tap_text", "target": "Show code"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Show this to the dashcam"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Connect your dashcam|Pair Dashcam via QR & LAN/BLE|Pair Dashcam via QR &amp; LAN/BLE"}
-    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+    - {"action": "assert_ui_text", "value": "Connect your dashcam|Pair with a code"}
+    - {"action": "assert_ui_not_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Your Companion is ready"}
+    - {"action": "assert_ui_text", "value": "You can pair any time"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Companion Viewer"}
+    - {"action": "assert_ui_text", "value": "Not paired yet"}
   visual_expectations:
     - "Back from the pairing QR returns to the same onboarding pairing step, not the first step"
-    - "The ready summary shows the Companion role after the detour"
+    - "The ready page says the dashcam is not paired yet after the detour"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"
@@ -193,7 +197,7 @@
 
 - id: "dashlink_onboarding_05_scan_detour"
   project_id: "dashlink"
-  name: "Onboarding: returning from Scan QR keeps the Dashcam branch"
+  name: "Onboarding: returning from Scan code keeps the Dashcam branch"
   journey: "onboarding"
   driver: "androidworld"
   tier: "nightly"
@@ -215,33 +219,35 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
-    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
+    - {"action": "tap_text", "target": "Dashcam"}
+    - {"action": "tap_text", "target": "Continue"}
+    - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "1080p + Impact Lock (Manual Start)"}
+    - {"action": "tap_text", "target": "1080p, you start it"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Pair with your Companion"}
+    - {"action": "assert_ui_text", "value": "Pair with your phone or PC"}
     - {"action": "swipe_up"}
-    - {"action": "tap_text", "target": "Scan QR"}
+    - {"action": "tap_text", "target": "Scan code"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair with your phone"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Scan Companion QR / BLE beacon|Pair with your Companion"}
-    - {"action": "assert_ui_not_text", "value": "Choose this device's role"}
+    - {"action": "assert_ui_text", "value": "Scan the pairing code|Pair with your phone or PC"}
+    - {"action": "assert_ui_not_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Your dashcam is ready"}
+    - {"action": "assert_ui_text", "value": "The dashcam is ready"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "1080p + Impact Lock · Manual Start"}
+    - {"action": "assert_ui_text", "value": "1080p, you start it"}
   visual_expectations:
     - "Back from the QR scanner returns to the Dashcam pairing step"
-    - "The ready summary still shows role Dashcam and the manual-start preset"
+    - "The ready summary still shows the manual-start preset"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"
@@ -262,13 +268,13 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "What your Companion does"}
+    - {"action": "assert_ui_text", "value": "Your dashcam, on this phone"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Choose this device's role"}
+    - {"action": "assert_ui_text", "value": "What is this phone for?"}
   visual_expectations:
     - "System Back on the features step shows the role step again instead of leaving the app"
   forbidden_visuals:

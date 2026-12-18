@@ -23,9 +23,9 @@ Distributed through GitHub Releases for direct sideloading with no account or cl
 
 ## How it works
 
-DashLink ships two roles in one Kotlin Multiplatform / Compose Multiplatform codebase, selected during adaptive onboarding and switchable later in Settings:
+DashLink ships two roles in one Kotlin Multiplatform / Compose Multiplatform codebase, chosen in the setup guide and switchable later in Settings:
 
-- **Dashcam (Android 10+):** Runs on the spare phone mounted on your windshield. Onboarding walks through permissions, battery optimization, and an OEM survival guide. After initial setup and a one-time QR scan, you do not need to touch the mounted phone again; voice cues announce recording state, locked events, and thermal or battery pauses.
+- **Dashcam (Android 10+):** Runs on the spare phone mounted on your windshield. The setup guide covers permissions, battery limits, opening after a restart, recording quality and pairing. After initial setup and a one-time QR scan, you do not need to touch the mounted phone again; voice cues announce recording state, locked events, and thermal or battery pauses.
 - **Companion (Android 10+ and Windows/macOS/Linux Desktop):** Runs on your everyday phone or PC. It reconnects automatically to your Dashcam over local Wi-Fi (mDNS), Bluetooth LE, or an automatic local-only hotspot to show live video, change settings, offload SHA-256 verified footage, and edit clips. Includes a sample dashcams mode to explore the UI before pairing hardware.
 
 ## Features

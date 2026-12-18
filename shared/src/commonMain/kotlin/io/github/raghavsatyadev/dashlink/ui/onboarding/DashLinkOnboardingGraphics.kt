@@ -19,7 +19,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -30,11 +29,7 @@ import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
-import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
-import kotlin.math.PI
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 
 @Composable
 private fun rememberPhase(durationMs: Int, label: String, reverse: Boolean = false): Float {
@@ -169,82 +164,12 @@ fun DashcamWindshieldGraphic(modifier: Modifier = Modifier) {
   }
 }
 
-/**
- * Animated loop-recording storage ring with traveling crash-safe fMP4 segments and a locked event
- * shield arc.
- */
-@Composable
-fun LoopRecordingGraphic(modifier: Modifier = Modifier) {
-  val primary = MaterialTheme.colorScheme.primary
-  val emerald = nominalEmerald()
-  val amber = instrumentAmber()
-  val phase = rememberPhase(durationMs = 3600, label = "loopRing")
-  val breath = rememberPhase(durationMs = 2000, label = "loopBreath", reverse = true)
-
-  Canvas(modifier = modifier) {
-    val cx = size.width / 2f
-    val cy = size.height / 2f
-    val radius = min(size.width, size.height) * 0.36f
-    val topLeft = Offset(cx - radius, cy - radius)
-    val arcSize = Size(radius * 2f, radius * 2f)
-    val ringStroke = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
-
-    // Base storage loop track
-    drawCircle(
-      color = primary.copy(alpha = 0.14f),
-      radius = radius,
-      center = Offset(cx, cy),
-      style = ringStroke,
-    )
-
-    // Rotating loop-recording active arc
-    drawArc(
-      color = primary,
-      startAngle = phase * 360f,
-      sweepAngle = 150f,
-      useCenter = false,
-      topLeft = topLeft,
-      size = arcSize,
-      style = ringStroke,
-    )
-
-    // Protected locked-event sector
-    drawArc(
-      color = amber,
-      startAngle = 215f,
-      sweepAngle = 62f,
-      useCenter = false,
-      topLeft = topLeft,
-      size = arcSize,
-      style = ringStroke,
-    )
-
-    // Traveling segment dot along the ring
-    val angleRad = (phase * 360f + 150f) * PI.toFloat() / 180f
-    val dotPos = Offset(cx + cos(angleRad) * radius, cy + sin(angleRad) * radius)
-    drawCircle(color = emerald, radius = 6.dp.toPx(), center = dotPos)
-
-    // Center blackout / recording badge
-    drawCircle(
-      color = primary.copy(alpha = 0.12f + 0.08f * breath),
-      radius = radius * 0.56f,
-      center = Offset(cx, cy),
-    )
-    drawCircle(
-      color = RecRed.copy(alpha = 0.55f + 0.45f * breath),
-      radius = 8.dp.toPx(),
-      center = Offset(cx, cy),
-    )
-  }
-}
-
 @Preview(name = "Onboarding graphics light", showBackground = true)
 @Composable
 private fun DashLinkOnboardingGraphicsLightPreview() =
   DashPreview(dark = false) {
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       DashcamWindshieldGraphic(Modifier.size(160.dp, 120.dp))
-      LoopRecordingGraphic(Modifier.size(120.dp))
     }
   }
 
@@ -254,6 +179,5 @@ private fun DashLinkOnboardingGraphicsDarkPreview() =
   DashPreview(dark = true) {
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
       DashcamWindshieldGraphic(Modifier.size(160.dp, 120.dp))
-      LoopRecordingGraphic(Modifier.size(120.dp))
     }
   }

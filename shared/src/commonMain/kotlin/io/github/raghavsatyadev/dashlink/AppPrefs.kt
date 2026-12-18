@@ -22,9 +22,9 @@ enum class AppPlatform {
 
 /** Dashcam storage loop & blackout auto-start preset chosen in onboarding. */
 enum class DashcamLoopPreset(val id: String, val label: String, val autoBlackout: Boolean) {
-  Balanced("balanced", "1080p Loop · Auto Blackout", true),
-  LongRange("long_range", "720p Extended Loop · Auto Blackout", true),
-  HighDetail("high_detail", "1080p + Impact Lock · Manual Start", false);
+  Balanced("balanced", "1080p, starts by itself", true),
+  LongRange("long_range", "720p, starts by itself", true),
+  HighDetail("high_detail", "1080p, you start it", false);
 
   companion object {
     fun fromId(id: String?): DashcamLoopPreset = entries.find { it.id == id } ?: Balanced

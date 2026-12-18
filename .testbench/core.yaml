@@ -13,7 +13,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -55,8 +55,8 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
-    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
+    - {"action": "tap_text", "target": "Dashcam"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
@@ -79,7 +79,7 @@
     - {"action": "assert_ui_text", "value": "Enter Blackout Mode"}
     - {"action": "relaunch"}
     - {"action": "wait", "value": "4"}
-    - {"action": "assert_ui_not_text", "value": "Choose this device's role|Start Driving|Status & Mic|Status &amp; Mic"}
+    - {"action": "assert_ui_not_text", "value": "What is this phone for?|Start Driving|Status & Mic|Status &amp; Mic"}
   visual_expectations:
     - "Blackout screen is pure black apart from a tiny dot (intentional, not a blank-screen bug)"
     - "Dashcam Home then reports Recording and offers Enter Blackout Mode"
@@ -105,7 +105,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -152,7 +152,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -191,7 +191,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}

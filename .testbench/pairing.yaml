@@ -19,7 +19,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -71,8 +71,8 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
-    - {"action": "tap_text", "target": "Dashcam (Spare Phone in Car)"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
+    - {"action": "tap_text", "target": "Dashcam"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}

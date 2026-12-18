@@ -9,19 +9,18 @@ import io.github.raghavsatyadev.appkit.components.PreviewHost
 import io.github.raghavsatyadev.appkit.theme.ui.BrandPalette
 
 /**
- * DashLink automotive-instrument palette: deep carbon-slate dark surfaces, crisp precision cobalt,
- * signal teal, and cockpit amber — paired with [RecRed] reserved for live REC indicators.
+ * DashLink palette from the logo: headlight orange on carbon black, with amber as the accent, paired with [RecRed] reserved for live REC indicators.
  */
 val DashPalette =
   BrandPalette(
-    primaryLight = Color(0xFF1D4ED8),
-    primaryDark = Color(0xFF7CB4FF),
-    secondaryLight = Color(0xFF0E6B74),
-    secondaryDark = Color(0xFF56D4DD),
-    tertiaryLight = Color(0xFFB45309),
-    tertiaryDark = Color(0xFFF5A623),
-    surfaceDark = Color(0xFF0A0D12),
-    surfaceLight = Color(0xFFF4F6FA),
+    primaryLight = Color(0xFFA84E00),
+    primaryDark = Color(0xFFFF9A59),
+    secondaryLight = Color(0xFF775842),
+    secondaryDark = Color(0xFFE7BEA3),
+    tertiaryLight = Color(0xFF7F5600),
+    tertiaryDark = Color(0xFFFFBA3E),
+    surfaceDark = Color(0xFF15100D),
+    surfaceLight = Color(0xFFFFF8F4),
   )
 
 /** The recording dot and REC labels: always signal red, in both themes. */

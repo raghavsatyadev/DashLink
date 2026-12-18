@@ -1,6 +1,7 @@
 package io.github.raghavsatyadev.dashlink.ui.editor
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
@@ -61,7 +62,7 @@ fun ClipEditorScreen(
   ) {
     ClipSurface(player, "Original clip (read-only)") { EditorCanvas(state, positionMs) }
     PlayerControls(player, state.trim.start) { state.trim = it.coerceAtMost(state.trim.endInclusive - 0.02f)..state.trim.endInclusive }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       EditTool.entries.forEach { FilterChip(selected = state.tool == it, onClick = { state.tool = it }, label = { Text(it.label) }) }
     }
     when (state.tool) {

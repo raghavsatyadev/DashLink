@@ -1,17 +1,14 @@
 package io.github.raghavsatyadev.dashlink.ui.onboarding
 
-import io.github.raghavsatyadev.appkit.onboarding.DeviceLinkGraphic
+import androidx.compose.ui.graphics.vector.ImageVector
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingAnswers
+import io.github.raghavsatyadev.appkit.onboarding.OnboardingFeature
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingMedia
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingOption
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingSetupItem
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingSetupStatus
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingStep
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingSummaryHighlight
-import io.github.raghavsatyadev.appkit.onboarding.OnboardingVideoSource
-import io.github.raghavsatyadev.appkit.onboarding.PulsingRadarGraphic
-import io.github.raghavsatyadev.appkit.onboarding.ShieldPulseGraphic
-import io.github.raghavsatyadev.appkit.onboarding.SparkFocusGraphic
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
@@ -22,6 +19,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 
 internal const val STEP_ROLE = "role"
 internal const val STEP_DASH_PERMS = "dash_permissions"
+internal const val STEP_DASH_KEEP = "dash_keep_running"
 internal const val STEP_DASH_PRESET = "dash_preset"
 internal const val STEP_DASH_PAIR = "dash_pair"
 internal const val STEP_COMP_FEATURES = "companion_features"
@@ -49,11 +47,12 @@ internal fun buildDashLinkSteps(
   val isDashcam = resolvedRole(state.platform, answers) == AppRole.Dashcam
   if (isDashcam) {
     add(dashcamPermissionsStep(state, actions))
+    add(dashcamKeepRunningStep(state, actions))
     add(dashcamPresetStep())
     add(dashcamPairStep(state, actions))
     add(dashcamReadyStep(state, answers))
   } else {
-    add(companionFeaturesStep())
+    add(companionFeaturesStep(state))
     add(companionPairStep(state, actions))
     add(companionReadyStep(state))
   }
@@ -62,25 +61,23 @@ internal fun buildDashLinkSteps(
 private fun roleChoiceStep(): OnboardingStep.ChoiceStep =
   OnboardingStep.ChoiceStep(
     id = STEP_ROLE,
-    eyebrow = "Welcome to DashLink",
-    title = "Choose this device's role",
-    subtitle = "This only sets up this device. You can change the role later in Settings.",
+    title = "What is this phone for?",
+    subtitle =
+      "DashLink uses two devices: an old phone that records, and the one you carry. You can change this in Settings.",
     media = OnboardingMedia.Graphic { DashcamWindshieldGraphic(it) },
     options =
       listOf(
         OnboardingOption(
           id = ROLE_DASHCAM,
-          title = "Dashcam (Spare Phone in Car)",
-          subtitle = "Mount on the windshield for crash-safe loop recording & blackout mode.",
+          title = "Dashcam",
+          subtitle = "A spare phone that stays in the car and records the road.",
           icon = DashIcons.Videocam,
-          badge = "Windshield",
         ),
         OnboardingOption(
           id = ROLE_COMPANION,
-          title = "Companion (Daily Phone / Desktop Viewer)",
-          subtitle = "Watch live video, sync SHA-256 verified clips, and tune settings remotely.",
+          title = "Companion",
+          subtitle = "The phone you carry. Watch live, save clips and change dashcam settings.",
           icon = DashIcons.Phone,
-          badge = "Recommended",
         ),
       ),
   )
@@ -89,70 +86,66 @@ private fun dashcamPermissionsStep(
   state: DashLinkOnboardingState,
   actions: DashLinkOnboardingActions,
 ): OnboardingStep.SetupStep {
-  val vendor = state.deviceVendor.ifBlank { "Android" }
-  fun permStatus(perm: DashPermission): OnboardingSetupStatus =
-    if (state.permissions[perm] == true) OnboardingSetupStatus.Completed else OnboardingSetupStatus.Pending
-
-  val batteryStatus =
-    if (state.batteryUnrestricted) {
-      OnboardingSetupStatus.Completed
-    } else {
-      OnboardingSetupStatus.NeedsAttention("Set Unrestricted so $vendor doesn't stop recording")
-    }
-
+  fun item(perm: DashPermission, icon: ImageVector) =
+    OnboardingSetupItem(
+      id = "perm_${perm.name.lowercase()}",
+      title = perm.title,
+      subtitle = perm.why,
+      actionLabel = "Allow",
+      status =
+        if (state.permissions[perm] == true) OnboardingSetupStatus.Completed
+        else OnboardingSetupStatus.Pending,
+      required = perm.required,
+      icon = icon,
+      onAction = actions.onRequestPermissions,
+    )
   return OnboardingStep.SetupStep(
     id = STEP_DASH_PERMS,
-    eyebrow = "Dashcam · Step 1",
-    title = "Permissions & battery",
-    subtitle = "Allow the camera and background use here so recording doesn't stop.",
-    media = OnboardingMedia.Graphic { ShieldPulseGraphic(it) },
+    title = "Allow recording",
+    subtitle = "Only the camera is required. Android asks for each one in turn.",
+    items =
+      listOf(
+        item(DashPermission.CAMERA, DashIcons.Videocam),
+        item(DashPermission.MICROPHONE, DashIcons.Subtitles),
+        item(DashPermission.LOCATION, DashIcons.Horizon),
+        item(DashPermission.NOTIFICATIONS, DashIcons.Shield),
+        item(DashPermission.NEARBY, DashIcons.Wifi),
+      ),
+  )
+}
+
+private fun dashcamKeepRunningStep(
+  state: DashLinkOnboardingState,
+  actions: DashLinkOnboardingActions,
+): OnboardingStep.SetupStep {
+  val vendor = state.deviceVendor.ifBlank { "Android" }
+  return OnboardingStep.SetupStep(
+    id = STEP_DASH_KEEP,
+    title = "Keep it recording",
+    subtitle = "Phones close apps to save battery. These two settings stop that from ending a recording.",
     items =
       listOf(
         OnboardingSetupItem(
-          id = "perm_camera",
-          title = "Camera",
-          subtitle = DashPermission.CAMERA.why,
-          actionLabel = "Grant",
-          status = permStatus(DashPermission.CAMERA),
-          required = true,
-          icon = DashIcons.Videocam,
-          onAction = actions.onRequestPermissions,
-        ),
-        OnboardingSetupItem(
-          id = "perm_mic",
-          title = "Microphone",
-          subtitle = DashPermission.MICROPHONE.why,
-          actionLabel = "Allow",
-          status = permStatus(DashPermission.MICROPHONE),
-          icon = DashIcons.Subtitles,
-          onAction = actions.onRequestPermissions,
-        ),
-        OnboardingSetupItem(
-          id = "perm_gps",
-          title = "Location / GPS",
-          subtitle = DashPermission.LOCATION.why,
-          actionLabel = "Allow",
-          status = permStatus(DashPermission.LOCATION),
-          icon = DashIcons.Horizon,
-          onAction = actions.onRequestPermissions,
-        ),
-        OnboardingSetupItem(
-          id = "perm_notif",
-          title = "Notifications",
-          subtitle = DashPermission.NOTIFICATIONS.why,
-          actionLabel = "Allow",
-          status = permStatus(DashPermission.NOTIFICATIONS),
-          icon = DashIcons.Shield,
-          onAction = actions.onRequestPermissions,
-        ),
-        OnboardingSetupItem(
           id = "oem_battery",
-          title = "Battery & $vendor survival",
-          subtitle = "Keep recording alive through heat, screen-off, and long drives.",
-          actionLabel = "Unrestrict",
-          status = batteryStatus,
+          title = "No battery limits",
+          subtitle = "Set battery use to Unrestricted so $vendor leaves DashLink running.",
+          actionLabel = "Change",
+          status =
+            if (state.batteryUnrestricted) OnboardingSetupStatus.Completed
+            else OnboardingSetupStatus.Pending,
           icon = DashIcons.Tune,
           onAction = actions.onRequestBatteryUnrestricted,
+        ),
+        OnboardingSetupItem(
+          id = "dash_home_mode",
+          title = "Open by itself after a restart",
+          subtitle = "Makes DashLink the home screen. Best for a phone that only lives in the car.",
+          actionLabel = "Turn on",
+          status =
+            if (state.homeLauncherEnabled) OnboardingSetupStatus.Completed
+            else OnboardingSetupStatus.Pending,
+          icon = DashIcons.Shield,
+          onAction = { actions.onToggleHomeMode(!state.homeLauncherEnabled) },
         ),
       ),
   )
@@ -161,29 +154,27 @@ private fun dashcamPermissionsStep(
 private fun dashcamPresetStep(): OnboardingStep.ChoiceStep =
   OnboardingStep.ChoiceStep(
     id = STEP_DASH_PRESET,
-    eyebrow = "Dashcam · Step 2",
-    title = "Loop storage & blackout preset",
-    subtitle = "Oldest loop clips rotate automatically while locked events stay protected.",
-    media = OnboardingMedia.Graphic { LoopRecordingGraphic(it) },
+    title = "How should it record?",
+    subtitle = "When storage fills up, the oldest clips are replaced. Locked clips are always kept.",
     options =
       listOf(
         OnboardingOption(
           id = DashcamLoopPreset.Balanced.id,
-          title = "1080p Loop + Auto Blackout",
-          subtitle = "Balanced 1080p30 video with instant OLED blackout when the car powers on.",
+          title = "1080p, starts by itself",
+          subtitle = "Records with the screen dark as soon as the car powers on.",
           icon = DashIcons.Videocam,
           badge = "Recommended",
         ),
         OnboardingOption(
           id = DashcamLoopPreset.LongRange.id,
-          title = "720p Extended Loop + Auto Blackout",
-          subtitle = "Fits more driving hours on older phones with smaller storage.",
+          title = "720p, starts by itself",
+          subtitle = "Fits more hours on a phone with little storage.",
           icon = DashIcons.Devices,
         ),
         OnboardingOption(
           id = DashcamLoopPreset.HighDetail.id,
-          title = "1080p + Impact Lock (Manual Start)",
-          subtitle = "Full 1080p30 with G-sensor locking; enter blackout manually from Home.",
+          title = "1080p, you start it",
+          subtitle = "Records only after you tap Start on the dashcam.",
           icon = DashIcons.Lock,
         ),
       ),
@@ -193,7 +184,7 @@ private fun dashcamPairStep(
   state: DashLinkOnboardingState,
   actions: DashLinkOnboardingActions,
 ): OnboardingStep.SetupStep {
-  val pairStatus =
+  val status =
     when {
       state.hasPairedClient || state.dashPairStatus is DashPairStatus.Done ->
         OnboardingSetupStatus.Completed
@@ -205,48 +196,21 @@ private fun dashcamPairStep(
     }
   return OnboardingStep.SetupStep(
     id = STEP_DASH_PAIR,
-    eyebrow = "Dashcam · Step 3",
-    title = "Pair with your Companion",
-    subtitle = "Scan your daily phone or PC's QR once. BLE & Wi-Fi reconnect hands-free after.",
-    media =
-      OnboardingMedia.Video(
-        source =
-          OnboardingVideoSource(
-            uri = "",
-            title = "Windshield-to-Companion link",
-            subtitle = "P-256 encrypted local Wi-Fi & BLE beacon — zero cloud.",
-            durationLabel = "0:12",
-          ),
-        caption = "End-to-end encrypted local link",
-        fallbackGraphic = { DeviceLinkGraphic(it) },
-      ),
+    title = "Pair with your phone or PC",
+    subtitle = "You do this once. After that they reconnect by themselves.",
     items =
       listOf(
         OnboardingSetupItem(
           id = "dash_pair_qr",
-          title = "Scan Companion QR / BLE beacon",
+          title = "Scan the pairing code",
           subtitle =
-            if (pairStatus is OnboardingSetupStatus.Completed) {
-              "Companion phone paired and ready."
-            } else {
-              "Open DashLink on your daily phone or PC to display a pairing QR."
-            },
-          actionLabel = "Scan QR",
-          status = pairStatus,
+            if (status is OnboardingSetupStatus.Completed) "Paired and ready."
+            else "Open DashLink on the other device, choose Companion, then Show code.",
+          actionLabel = "Scan code",
+          status = status,
           icon = DashIcons.Wifi,
           onAction = actions.onOpenDashScanner,
-        ),
-        OnboardingSetupItem(
-          id = "dash_home_mode",
-          title = "Dashcam HOME launcher (optional)",
-          subtitle = "Auto-reopen DashLink into blackout recording after a car reboot.",
-          actionLabel = if (state.homeLauncherEnabled) "Enabled" else "Enable",
-          status =
-            if (state.homeLauncherEnabled) OnboardingSetupStatus.Completed
-            else OnboardingSetupStatus.Pending,
-          icon = DashIcons.Shield,
-          onAction = { actions.onToggleHomeMode(!state.homeLauncherEnabled) },
-        ),
+        )
       ),
   )
 }
@@ -255,51 +219,74 @@ private fun dashcamReadyStep(
   state: DashLinkOnboardingState,
   answers: OnboardingAnswers,
 ): OnboardingStep.ReadyStep {
-  val grantedCount = state.permissions.values.count { it }
   val preset = DashcamLoopPreset.fromId(answers.selectedOption(STEP_DASH_PRESET))
-  val linkText =
-    if (state.hasPairedClient || state.dashPairStatus is DashPairStatus.Done) {
-      "Companion paired"
-    } else {
-      "Pair anytime from Home"
-    }
+  val paired = state.hasPairedClient || state.dashPairStatus is DashPairStatus.Done
+  val cameraAllowed = state.permissions[DashPermission.CAMERA] == true
   return OnboardingStep.ReadyStep(
     id = STEP_READY,
-    eyebrow = "All set",
-    title = "Your dashcam is ready",
-    subtitle = "Start blackout recording in one tap from your focused Dashcam Home.",
-    media = OnboardingMedia.Graphic { SparkFocusGraphic(it) },
-    primaryActionLabel = "Open Dashcam Home",
+    title = if (cameraAllowed) "The dashcam is ready" else "The camera still needs access",
+    subtitle =
+      when {
+        !cameraAllowed -> "Go back and allow the camera, or do it later from the dashcam screen."
+        preset.autoBlackout -> "Mount the phone and plug it into the car. Recording starts with the car."
+        else -> "Mount the phone, plug it into the car and tap Start when you drive."
+      },
+    primaryActionLabel = "Open dashcam",
     summaryItems =
       listOf(
-        OnboardingSummaryHighlight("Role", "Dashcam (Windshield)", DashIcons.Videocam),
-        OnboardingSummaryHighlight("Permissions", "$grantedCount / ${DashPermission.entries.size} granted", DashIcons.Shield),
-        OnboardingSummaryHighlight("Preset", preset.label, DashIcons.Tune),
-        OnboardingSummaryHighlight("Link", linkText, DashIcons.Wifi),
+        OnboardingSummaryHighlight("Recording", preset.label, DashIcons.Videocam),
+        OnboardingSummaryHighlight(
+          "Battery limits",
+          if (state.batteryUnrestricted) "Off" else "On, recording may stop",
+          DashIcons.Tune,
+        ),
+        OnboardingSummaryHighlight(
+          "Companion",
+          if (paired) "Paired" else "Not paired yet",
+          DashIcons.Wifi,
+        ),
       ),
   )
 }
 
-private fun companionFeaturesStep(): OnboardingStep.WalkthroughStep =
-  OnboardingStep.WalkthroughStep(
+private fun companionFeaturesStep(state: DashLinkOnboardingState): OnboardingStep.WalkthroughStep {
+  val device = if (state.platform == AppPlatform.Desktop) "PC" else "phone"
+  return OnboardingStep.WalkthroughStep(
     id = STEP_COMP_FEATURES,
-    eyebrow = "Companion · Step 1",
-    title = "What your Companion does",
-    subtitle = "Everything below is included. Next, a short setup.",
-    media = OnboardingMedia.Graphic { DeviceLinkGraphic(it) },
-    highlights =
+    title = "Your dashcam, on this $device",
+    subtitle = "An old phone in the car records. You see and control it from here.",
+    features =
       listOf(
-        "Live road and cabin view, with one tap to lock an event.",
-        "Verified clip downloads, plus backup to your own Immich or WebDAV server.",
-        "Change dashcam settings from here, without touching the windshield phone.",
+        OnboardingFeature(
+          "Watch live",
+          "See the road and the cabin, and lock a clip with one tap.",
+          DashIcons.Videocam,
+        ),
+        OnboardingFeature(
+          "Save clips",
+          "Download them here, or back them up to your own Immich or WebDAV server.",
+          DashIcons.Devices,
+        ),
+        OnboardingFeature(
+          "Change its settings",
+          "No need to touch the phone on the windshield.",
+          DashIcons.Tune,
+        ),
+        OnboardingFeature(
+          "Stays between your devices",
+          "Video goes over your own Wi-Fi, encrypted. There is no DashLink account or cloud.",
+          DashIcons.Shield,
+        ),
       ),
   )
+}
 
 private fun companionPairStep(
   state: DashLinkOnboardingState,
   actions: DashLinkOnboardingActions,
 ): OnboardingStep.SetupStep {
-  val pairStatus =
+  val isAndroid = state.platform == AppPlatform.Android
+  val status =
     when {
       state.hasPairedDashcam || state.clientPairStatus is ClientPairStatus.Done ->
         OnboardingSetupStatus.Completed
@@ -309,82 +296,83 @@ private fun companionPairStep(
       state.clientPairStatus is ClientPairStatus.Failed ->
         OnboardingSetupStatus.NeedsAttention(state.clientPairStatus.reason)
       state.clientPairStatus is ClientPairStatus.Expired ->
-        OnboardingSetupStatus.NeedsAttention("QR expired — tap Pair to generate a fresh code")
+        OnboardingSetupStatus.NeedsAttention("The code expired. Show a new one.")
       else -> OnboardingSetupStatus.Pending
     }
-  val items = buildList {
-    if (state.platform == AppPlatform.Android) {
-      add(
-        OnboardingSetupItem(
-          id = "comp_link_perms",
-          title = "BLE & Nearby Wi-Fi access",
-          subtitle = "Lets your phone auto-discover the windshield dashcam in the car.",
-          actionLabel = "Allow",
-          status =
-            if (state.permissions[DashPermission.NEARBY] == true) OnboardingSetupStatus.Completed
-            else OnboardingSetupStatus.Pending,
-          icon = DashIcons.Wifi,
-          onAction = actions.onRequestLinkPermissions,
-        )
-      )
-    }
-    add(
-      OnboardingSetupItem(
-        id = "comp_pair_qr",
-        title = "Pair Dashcam via QR & LAN/BLE",
-        subtitle =
-          if (pairStatus is OnboardingSetupStatus.Completed) {
-            "Dashcam paired — reconnects automatically."
-          } else {
-            "Show a secure pairing QR for your windshield phone to scan."
-          },
-        actionLabel = "Pair now",
-        status = pairStatus,
-        icon = DashIcons.Devices,
-        onAction = actions.onOpenPairQr,
-      )
-    )
-    add(
-      OnboardingSetupItem(
-        id = "comp_sample",
-        title = "Preview with sample dashcams",
-        subtitle = "No spare phone handy? Explore live status, clips, and offload with realistic demo data.",
-        actionLabel = if (state.sampleActive) "Active" else "Try sample",
-        status =
-          if (state.sampleActive) OnboardingSetupStatus.Completed else OnboardingSetupStatus.Pending,
-        icon = DashIcons.Play,
-        onAction = actions.onStartSample,
-      )
-    )
-  }
   return OnboardingStep.SetupStep(
     id = STEP_COMP_PAIR,
-    eyebrow = "Companion · Step 2",
     title = "Connect your dashcam",
-    subtitle = "Pair over local Wi-Fi Direct, LAN, or BLE right here — or try sample mode first.",
-    media = OnboardingMedia.Graphic { PulsingRadarGraphic(it, centerIcon = DashIcons.Wifi) },
-    items = items,
+    subtitle =
+      if (isAndroid) "Have the spare phone next to you, with DashLink installed as Dashcam."
+      else "Put this PC and the dashcam phone on the same Wi-Fi, with DashLink installed as Dashcam.",
+    items =
+      buildList {
+        if (isAndroid) {
+          add(
+            OnboardingSetupItem(
+              id = "comp_link_perms",
+              title = "Find nearby devices",
+              subtitle = "Lets this phone reach the dashcam in the car without a router.",
+              actionLabel = "Allow",
+              status =
+                if (state.permissions[DashPermission.NEARBY] == true)
+                  OnboardingSetupStatus.Completed
+                else OnboardingSetupStatus.Pending,
+              icon = DashIcons.Wifi,
+              onAction = actions.onRequestLinkPermissions,
+            )
+          )
+        }
+        add(
+          OnboardingSetupItem(
+            id = "comp_pair_qr",
+            title = "Pair with a code",
+            subtitle =
+              if (status is OnboardingSetupStatus.Completed) "Paired. It reconnects by itself."
+              else "Shows a code here. Scan it with the dashcam phone.",
+            actionLabel = "Show code",
+            status = status,
+            icon = DashIcons.Devices,
+            onAction = actions.onOpenPairQr,
+          )
+        )
+        add(
+          OnboardingSetupItem(
+            id = "comp_sample",
+            title = "No dashcam yet?",
+            subtitle = "Look around with sample dashcams and clips. You can pair a real one later.",
+            actionLabel = "Use samples",
+            status =
+              if (state.sampleActive) OnboardingSetupStatus.Completed
+              else OnboardingSetupStatus.Pending,
+            icon = DashIcons.Play,
+            onAction = actions.onStartSample,
+          )
+        )
+      },
   )
 }
 
 private fun companionReadyStep(state: DashLinkOnboardingState): OnboardingStep.ReadyStep {
-  val linkText =
-    when {
-      state.hasPairedDashcam || state.clientPairStatus is ClientPairStatus.Done -> "Dashcam paired"
-      state.sampleActive -> "Sample dashcams active"
-      else -> "Pair anytime from Home"
-    }
+  val paired = state.hasPairedDashcam || state.clientPairStatus is ClientPairStatus.Done
   return OnboardingStep.ReadyStep(
     id = STEP_READY,
-    eyebrow = "All set",
-    title = "Your Companion is ready",
-    subtitle = "Replay this setup guide anytime from Settings.",
-    media = OnboardingMedia.Graphic { SparkFocusGraphic(it) },
-    primaryActionLabel = "Open Companion Home",
+    title = if (paired) "Your dashcam is connected" else "You can pair any time",
+    subtitle =
+      if (paired) "Open Home to watch it live and see its clips."
+      else "Home has a Pair button. This guide is also in Settings.",
+    primaryActionLabel = "Open Home",
     summaryItems =
       listOf(
-        OnboardingSummaryHighlight("Role", "Companion Viewer", DashIcons.Phone),
-        OnboardingSummaryHighlight("Connection", linkText, DashIcons.Wifi),
+        OnboardingSummaryHighlight(
+          "Dashcam",
+          when {
+            paired -> "Paired"
+            state.sampleActive -> "Showing samples"
+            else -> "Not paired yet"
+          },
+          DashIcons.Wifi,
+        )
       ),
   )
 }

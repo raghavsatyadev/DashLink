@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -217,7 +218,7 @@ private fun PrimaryDashcamHeroCard(
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SegmentedStorageBar(fraction = usedFraction, height = 6.dp)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           Text(
             "${formatGb(dashcam.storageUsedGb)} / ${total.toInt()} GB",
             style = MaterialTheme.typography.labelMedium.tnum(),
