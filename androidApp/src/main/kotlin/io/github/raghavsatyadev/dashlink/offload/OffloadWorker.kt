@@ -75,7 +75,7 @@ class OffloadWorker(context: Context, params: WorkerParameters) : CoroutineWorke
       )
     val total = state.entries.size
     return NotificationCompat.Builder(ctx, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_monochrome)
+      .setSmallIcon(R.drawable.ic_stat_dashlink)
       .setContentTitle("DashLink · Downloading clips")
       .setContentText(if (total == 0) "Checking the Dashcam…" else "${state.done} of $total verified")
       .setProgress(total, state.done, total == 0)

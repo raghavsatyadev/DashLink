@@ -357,7 +357,7 @@ class DashcamService : LifecycleService() {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_launcher_monochrome)
+      .setSmallIcon(R.drawable.ic_stat_dashlink)
       .setContentTitle("DashLink · $title")
       .setContentText(text.ifBlank { "Dashcam is running" })
       .setOngoing(true)

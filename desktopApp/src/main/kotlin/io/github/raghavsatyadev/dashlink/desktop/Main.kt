@@ -6,9 +6,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.res.loadSvgPainter
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.res.loadImageBitmap
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
@@ -145,4 +145,6 @@ fun main() {
 }
 
 private fun appIcon(): Painter? =
-  Thread.currentThread().contextClassLoader.getResourceAsStream("icon.svg")?.use { loadSvgPainter(it, Density(1f)) }
+  Thread.currentThread().contextClassLoader.getResourceAsStream("app_icon.png")?.use {
+    BitmapPainter(loadImageBitmap(it))
+  }
