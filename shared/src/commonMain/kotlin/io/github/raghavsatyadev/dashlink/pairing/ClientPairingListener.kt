@@ -118,7 +118,8 @@ class ClientPairingListener(
         }
     } catch (t: Throwable) {
       stopServer()
-      _status.value = ClientPairStatus.Failed("Couldn't start pairing: ${t.message ?: "network error"}")
+      _status.value = 
+        ClientPairStatus.Failed("Couldn't start pairing. Check the Wi-Fi connection and try again.")
     }
   }
 

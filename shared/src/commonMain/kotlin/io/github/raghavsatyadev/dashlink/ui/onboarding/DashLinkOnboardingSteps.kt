@@ -106,9 +106,9 @@ private fun dashcamPermissionsStep(
     items =
       listOf(
         item(DashPermission.CAMERA, DashIcons.Videocam),
-        item(DashPermission.MICROPHONE, DashIcons.Subtitles),
-        item(DashPermission.LOCATION, DashIcons.Horizon),
-        item(DashPermission.NOTIFICATIONS, DashIcons.Shield),
+        item(DashPermission.MICROPHONE, DashIcons.Mic),
+        item(DashPermission.LOCATION, DashIcons.Place),
+        item(DashPermission.NOTIFICATIONS, DashIcons.Bell),
         item(DashPermission.NEARBY, DashIcons.Wifi),
       ),
   )

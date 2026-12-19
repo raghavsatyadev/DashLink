@@ -78,6 +78,7 @@
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Enter Blackout Mode"}
     - {"action": "relaunch"}
+    - {"action": "tap_text_optional", "target": "Not now"}
     - {"action": "wait", "value": "4"}
     - {"action": "assert_ui_not_text", "value": "What is this phone for?|Start Driving|Status & Mic|Status &amp; Mic"}
   visual_expectations:

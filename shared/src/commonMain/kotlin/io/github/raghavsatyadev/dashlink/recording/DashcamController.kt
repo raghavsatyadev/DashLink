@@ -30,7 +30,7 @@ enum class DashPermission(val title: String, val why: String, val required: Bool
   MICROPHONE("Microphone", "Optional cabin audio. You can mute it any time.", false),
   LOCATION("Location", "Speed and GPS track saved next to each clip.", false),
   NOTIFICATIONS("Notifications", "Shows that recording is running (Android requires it).", false),
-  NEARBY("Nearby devices", "Talk to the Client over Bluetooth when there is no Wi-Fi.", false),
+  NEARBY("Nearby devices", "Reaches your phone or PC over Bluetooth when there is no Wi-Fi.", false),
 }
 
 /** Setup-time platform hooks: runtime permissions, battery/OEM settings, HOME mode and blackout. */

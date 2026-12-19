@@ -24,6 +24,7 @@ import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.close
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withTimeout
 
 /**
@@ -56,13 +57,13 @@ class DashcamPairing(
         install(HttpTimeout) { connectTimeoutMillis = 4_000 }
       }
     try {
-      var last: Throwable? = null
       for (hostPort in invite.lan) {
         val ws =
           try {
             http.webSocketSession("ws://$hostPort${ClientPairingListener.PATH}")
-          } catch (t: Throwable) {
-            last = t
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Throwable) {
             continue
           }
         try {
@@ -71,7 +72,7 @@ class DashcamPairing(
           runCatching { ws.close() }
         }
       }
-      throw LinkException("Couldn't reach the Client (${last?.message ?: "no route"}). Check both are on the same network.")
+      throw LinkException("Couldn't reach the other device. Put both on the same Wi-Fi or hotspot and try again.")
     } finally {
       http.close()
     }
@@ -91,12 +92,12 @@ class DashcamPairing(
     val channel = WsSecureChannel(ws, FrameCipher(result, clock), invite.deviceId)
     val client = withTimeout(STEP_TIMEOUT_MS) { channel.receive() }.fromCbor<PairHello>()
     if (client.kind != PeerKind.Client || !LinkCrypto.constantTimeEquals(client.sigPub, invite.sigPub)) {
-      throw LinkException("The Client's key doesn't match its code")
+      throw LinkException("The other device doesn't match its code. Show a new code and try again.")
     }
     val name = client.name.ifBlank { "Client" }.take(64)
     onSas(result.sas, name)
     val answer = withTimeout(confirmTimeoutMs) { channel.receive() }.fromCbor<PairConfirm>()
-    if (!answer.accepted) throw LinkException("The codes didn't match on the Client, so nothing was saved.")
+    if (!answer.accepted) throw LinkException("Pairing was declined on the other device, so nothing was saved.")
     val record =
       PeerRecord(invite.deviceId, name, PeerKind.Client, PeerRole.Admin, invite.dhPub, invite.sigPub, clock())
     peers.upsert(record)

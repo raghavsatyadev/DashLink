@@ -37,6 +37,7 @@
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "relaunch"}
+    - {"action": "tap_text_optional", "target": "Not now"}
     - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "assert_ui_not_text", "value": "What is this phone for?"}
   visual_expectations:
@@ -98,6 +99,7 @@
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}
     - {"action": "assert_ui_text", "value": "Unpaired"}
     - {"action": "relaunch"}
+    - {"action": "tap_text_optional", "target": "Not now"}
     - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
   visual_expectations:
     - "Permissions step shows Camera, Microphone, Location and Notifications as done"
@@ -139,6 +141,7 @@
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "relaunch"}
+    - {"action": "tap_text_optional", "target": "Not now"}
     - {"action": "assert_ui_text", "value": "Pair your windshield dashcam"}
   visual_expectations:
     - "Skip goes straight to the Companion Home"

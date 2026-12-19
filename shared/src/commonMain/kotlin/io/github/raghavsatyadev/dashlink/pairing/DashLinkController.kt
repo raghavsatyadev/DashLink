@@ -192,7 +192,7 @@ class DashLinkController(
         announcer.say("Paired with ${client.name}.")
       } catch (e: Throwable) {
         if (e is CancellationException) throw e
-        val reason = (e as? LinkException)?.message ?: "Pairing failed. Show a new code on the Client."
+        val reason = (e as? LinkException)?.message ?: "Pairing failed. Show a new code on the other device."
         _dash.value = DashPairStatus.Failed(reason)
         announcer.errorTone()
         announcer.say("Pairing failed.")
