@@ -136,8 +136,6 @@ object SampleData {
 
   const val SAMPLE_SAS = "482 913"
 
-  val networks: List<String> = listOf("Car Hotspot", "Home Wi-Fi 5G", "Office Guest")
-
   fun dashcam(id: String): Dashcam = dashcams.find { it.id == id } ?: dashcams.first()
 
   fun clip(id: String): Clip = clips.find { it.id == id } ?: clips.first()

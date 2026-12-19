@@ -18,7 +18,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.dashlink.recording.DashPermission
-import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
@@ -28,7 +27,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.StepProgress
 
 /** Dashcam setup is 5 steps after picking the role: permissions, survival, HOME mode, networks, pairing. */
-const val DASH_SETUP_STEPS = 5
+const val DASH_SETUP_STEPS = 4
 
 @Composable
 fun DashWelcomeScreen(onNext: () -> Unit, onBack: (() -> Unit)?, onSettings: (() -> Unit)? = null) {
@@ -168,46 +167,3 @@ private fun DashHomeModeLightPreview() = DashPreview(dark = false) { DashHomeMod
 @Composable
 private fun DashHomeModeDarkPreview() =
   DashPreview(dark = true) { DashHomeModeScreen(false, {}, {}, {}, deviceSecure = true) }
-
-@Composable
-fun DashNetworksScreen(
-  networks: List<String>,
-  chosen: Set<String>,
-  onToggle: (String) -> Unit,
-  onNext: () -> Unit,
-  onBack: () -> Unit,
-) {
-  DashScaffold(
-    title = "Networks",
-    onBack = onBack,
-    bottomBar = { ActionBar("Continue", onNext) },
-  ) {
-    StepProgress(4, DASH_SETUP_STEPS)
-    Text(
-      "Pick the Wi-Fi networks the dashcam may join. The Companion can also send them after pairing.",
-      style = MaterialTheme.typography.bodyLarge,
-    )
-    networks.forEach { name ->
-      ListItem(
-        leadingContent = { Icon(DashIcons.Wifi, contentDescription = null) },
-        headlineContent = { Text(name) },
-        trailingContent = {
-          Checkbox(
-            checked = name in chosen,
-            onCheckedChange = { onToggle(name) },
-          )
-        },
-      )
-    }
-  }
-}
-
-@Preview
-@Composable
-private fun DashNetworksLightPreview() =
-  DashPreview(dark = false) { DashNetworksScreen(SampleData.networks, setOf(SampleData.networks.first()), {}, {}, {}) }
-
-@Preview
-@Composable
-private fun DashNetworksDarkPreview() =
-  DashPreview(dark = true) { DashNetworksScreen(SampleData.networks, setOf(SampleData.networks.first()), {}, {}, {}) }

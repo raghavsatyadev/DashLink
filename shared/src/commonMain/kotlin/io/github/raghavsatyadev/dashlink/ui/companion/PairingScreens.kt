@@ -10,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -91,7 +89,7 @@ fun ShowPairQrScreen(
   var invite by remember { mutableStateOf("") }
   val failed = status is ClientPairStatus.Failed || status is ClientPairStatus.Expired
   DashScaffold(
-    title = "Show this to the dashcam",
+    title = "Scan this with the dashcam phone",
     onBack = onBack,
     bottomBar = { if (failed) ActionBar("Make a new code", onRetry, "Cancel", onBack) },
   ) {
@@ -103,8 +101,8 @@ fun ShowPairQrScreen(
           }
         }
         Text(
-          "Works once and expires in 10 minutes. Keep this screen open: the dashcam connects to this " +
-            "device over Wi-Fi and then reads a 6-digit code aloud.",
+          "On the dashcam phone, choose Scan code in the setup guide, or Pair device on its home screen. " +
+            "Keep this open until it reads a 6-digit code aloud. The code works once, for 10 minutes.",
           style = MaterialTheme.typography.bodyMedium,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -124,7 +122,7 @@ fun ShowPairQrScreen(
           )
         }
       }
-      ClientPairStatus.Handshaking -> Waiting("Dashcam found", "Checking keys. Keep both phones close.")
+      ClientPairStatus.Handshaking -> Waiting("Dashcam found", "Checking keys. Keep both devices close.")
       is ClientPairStatus.Failed -> HeroText("Pairing didn't finish", status.reason)
       ClientPairStatus.Expired -> HeroText("This code expired", "Make a new one and show it to the dashcam.")
       else -> Waiting("Preparing a code", "Starting a one-time listener on this device.")
@@ -205,49 +203,6 @@ private fun PairConfirmCodeLightPreview() =
 @Composable
 private fun PairConfirmCodeDarkPreview() =
   DashPreview(dark = true) { PairConfirmCodeScreen(SampleData.SAMPLE_SAS, {}, {}, {}) }
-
-/** Sends saved Wi-Fi networks to the dashcam over the encrypted link. */
-@Composable
-fun SendNetworksScreen(
-  networks: List<String>,
-  chosen: Set<String>,
-  onToggle: (String) -> Unit,
-  onSend: () -> Unit,
-  onSkip: () -> Unit,
-  onBack: () -> Unit,
-) {
-  DashScaffold(
-    title = "Share Wi-Fi",
-    onBack = onBack,
-    bottomBar = {
-      if (chosen.isEmpty()) ActionBar("Skip", onSkip) else ActionBar("Send ${chosen.size}", onSend, "Skip", onSkip)
-    },
-  ) {
-    Text(
-      "The dashcam joins these to reach you without its hotspot. Passwords travel encrypted.",
-      style = MaterialTheme.typography.bodyLarge,
-    )
-    networks.forEach { name ->
-      ListItem(
-        leadingContent = { Icon(DashIcons.Wifi, contentDescription = null) },
-        headlineContent = { Text(name) },
-        trailingContent = {
-          Checkbox(checked = name in chosen, onCheckedChange = { onToggle(name) })
-        },
-      )
-    }
-  }
-}
-
-@Preview
-@Composable
-private fun SendNetworksLightPreview() =
-  DashPreview(dark = false) { SendNetworksScreen(SampleData.networks, SampleData.networks.toSet(), {}, {}, {}, {}) }
-
-@Preview
-@Composable
-private fun SendNetworksDarkPreview() =
-  DashPreview(dark = true) { SendNetworksScreen(SampleData.networks, SampleData.networks.toSet(), {}, {}, {}, {}) }
 
 /** Remote framing: the mounted phone's screen is hard to see, so align it from here. */
 @Composable

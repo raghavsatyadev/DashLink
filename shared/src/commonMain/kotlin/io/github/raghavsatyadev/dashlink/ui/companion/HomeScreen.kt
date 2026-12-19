@@ -151,7 +151,7 @@ private fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
         textAlign = TextAlign.Center,
       )
       Text(
-        "Connect an old phone once via QR. After that it reconnects automatically over Wi-Fi or BLE.",
+        "Pair once with a code. After that it connects by itself over Wi-Fi or Bluetooth.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,

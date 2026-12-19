@@ -56,7 +56,7 @@ fun DashScanPairScreen(
       }
     },
   ) {
-    StepProgress(5, DASH_SETUP_STEPS)
+    StepProgress(4, DASH_SETUP_STEPS)
     when (status) {
       DashPairStatus.Connecting -> {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {

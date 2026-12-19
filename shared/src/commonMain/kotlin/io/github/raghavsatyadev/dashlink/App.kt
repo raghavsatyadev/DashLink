@@ -109,8 +109,10 @@ fun App(
   val body: @Composable () -> Unit = {
     Surface(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize()) {
+        // The setup guide shows sample mode on its own card, and a banner there would shift the page.
+        val inSetup = nav.backStack.any { it is Onboarding }
         // Blackout stays pure black; the banner takes the status-bar inset so the top bar below doesn't.
-        val banner = sampleActive && nav.current != Blackout
+        val banner = sampleActive && !inSetup && nav.current != Blackout
         if (banner) {
           SampleModeBanner(
             modifier = Modifier.statusBarsPadding(),

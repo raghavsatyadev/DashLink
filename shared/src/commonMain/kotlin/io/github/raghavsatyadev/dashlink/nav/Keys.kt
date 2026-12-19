@@ -32,9 +32,6 @@ import kotlinx.serialization.modules.polymorphic
 /** Optional: make DashLink the default HOME app so it survives reboots and car power cuts. */
 @Serializable data object DashHomeMode : NavKey
 
-/** Wi-Fi networks the dashcam may join (car hotspot, home Wi-Fi). */
-@Serializable data object DashNetworks : NavKey
-
 @Serializable data object DashScanPair : NavKey
 
 /** Short authentication string both phones show (and the dashcam reads aloud). */
@@ -62,8 +59,6 @@ import kotlinx.serialization.modules.polymorphic
 @Serializable data object PairWaiting : NavKey
 
 @Serializable data class PairConfirmCode(val sas: String) : NavKey
-
-@Serializable data object SendNetworks : NavKey
 
 /** Remote horizon-grid framing for the mounted (screen-blind) dashcam. */
 @Serializable data class MountAlignment(val dashcamId: String) : NavKey
@@ -130,7 +125,6 @@ val NavConfig = SavedStateConfiguration {
       subclass(DashPermissions::class, DashPermissions.serializer())
       subclass(DashOemSurvival::class, DashOemSurvival.serializer())
       subclass(DashHomeMode::class, DashHomeMode.serializer())
-      subclass(DashNetworks::class, DashNetworks.serializer())
       subclass(DashScanPair::class, DashScanPair.serializer())
       subclass(DashConfirmCode::class, DashConfirmCode.serializer())
       subclass(DashReady::class, DashReady.serializer())
@@ -142,7 +136,6 @@ val NavConfig = SavedStateConfiguration {
       subclass(ShowPairQr::class, ShowPairQr.serializer())
       subclass(PairWaiting::class, PairWaiting.serializer())
       subclass(PairConfirmCode::class, PairConfirmCode.serializer())
-      subclass(SendNetworks::class, SendNetworks.serializer())
       subclass(MountAlignment::class, MountAlignment.serializer())
       subclass(Home::class, Home.serializer())
       subclass(DashcamDetail::class, DashcamDetail.serializer())

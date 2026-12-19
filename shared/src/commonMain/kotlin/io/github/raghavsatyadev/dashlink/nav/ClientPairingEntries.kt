@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.navigation3.runtime.EntryProviderScope
@@ -23,7 +22,6 @@ import io.github.raghavsatyadev.dashlink.ui.companion.CompanionWelcomeScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.MountAlignmentScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.PairConfirmCodeScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.PairWaitingScreen
-import io.github.raghavsatyadev.dashlink.ui.companion.SendNetworksScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.ShowPairQrScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -75,7 +73,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
               if (nav.backStack.any { it is Onboarding }) {
                 while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
               } else {
-                nav.open(SendNetworks)
+                finishPairing(nav, env)
               }
             }
           else -> {}
@@ -85,7 +83,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
     DisposableEffect(Unit) {
       onDispose {
         val next = nav.current
-        if (next !is ShowPairQr && next !is PairConfirmCode && next !is PairWaiting && next !is SendNetworks) {
+        if (next !is ShowPairQr && next !is PairConfirmCode && next !is PairWaiting) {
           env.link.cancelClientPairing()
         }
       }
@@ -129,7 +127,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
         if (nav.backStack.any { it is Onboarding }) {
           while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
         } else {
-          nav.open(SendNetworks)
+          finishPairing(nav, env)
         }
       }
     }
@@ -148,24 +146,6 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
         backToQr(nav)
         nav.back()
       },
-    )
-  }
-  entry<SendNetworks> {
-    var chosen by rememberSaveable { mutableStateOf(SampleData.networks) }
-    // Pairing is done: Home becomes the root, then framing opens on top of it.
-    val done = {
-      val id = env.link.peers.value.lastOrNull { it.kind == PeerKind.Dashcam }?.id ?: SampleData.dashcams.first().id
-      env.link.startClient()
-      nav.resetTo(Home)
-      nav.open(MountAlignment(id))
-    }
-    SendNetworksScreen(
-      networks = SampleData.networks,
-      chosen = chosen.toSet(),
-      onToggle = { name -> chosen = if (name in chosen) chosen - name else chosen + name },
-      onSend = done,
-      onSkip = done,
-      onBack = nav::back,
     )
   }
   entry<MountAlignment> { key ->
@@ -189,6 +169,14 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
       liveFrame = frame,
     )
   }
+}
+
+/** Pairing is done: Home becomes the root, then framing opens on top of it. */
+private fun finishPairing(nav: AppNav, env: AppEnv) {
+  val id = env.link.peers.value.lastOrNull { it.kind == PeerKind.Dashcam }?.id
+  env.link.startClient()
+  nav.resetTo(Home)
+  if (id != null) nav.open(MountAlignment(id))
 }
 
 /** Pops back to the QR screen, which then shows a fresh code. */

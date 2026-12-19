@@ -250,7 +250,8 @@ private fun dashcamReadyStep(
 }
 
 private fun companionFeaturesStep(state: DashLinkOnboardingState): OnboardingStep.WalkthroughStep {
-  val device = if (state.platform == AppPlatform.Desktop) "PC" else "phone"
+  val isDesktop = state.platform == AppPlatform.Desktop
+  val device = if (isDesktop) "PC" else "phone"
   return OnboardingStep.WalkthroughStep(
     id = STEP_COMP_FEATURES,
     title = "Your dashcam, on this $device",
@@ -259,7 +260,7 @@ private fun companionFeaturesStep(state: DashLinkOnboardingState): OnboardingSte
       listOf(
         OnboardingFeature(
           "Watch live",
-          "See the road and the cabin, and lock a clip with one tap.",
+          "See the road and the cabin, and lock a clip with one ${if (isDesktop) "click" else "tap"}.",
           DashIcons.Videocam,
         ),
         OnboardingFeature(
@@ -303,8 +304,8 @@ private fun companionPairStep(
     id = STEP_COMP_PAIR,
     title = "Connect your dashcam",
     subtitle =
-      if (isAndroid) "Have the spare phone next to you, with DashLink installed as Dashcam."
-      else "Put this PC and the dashcam phone on the same Wi-Fi, with DashLink installed as Dashcam.",
+      if (isAndroid) "Install DashLink on the spare phone, choose Dashcam there, and keep it next to you."
+      else "Install DashLink on the spare phone and choose Dashcam there. Both need the same Wi-Fi.",
     items =
       buildList {
         if (isAndroid) {

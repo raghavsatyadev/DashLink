@@ -4,20 +4,15 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.pairing.DashPairStatus
 import io.github.raghavsatyadev.dashlink.recording.DashPermission
-import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.dashcam.BlackoutRoute
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashcamHomeScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashConfirmCodeScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashHomeModeScreen
-import io.github.raghavsatyadev.dashlink.ui.dashcam.DashNetworksScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashOemSurvivalScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashPermissionsScreen
 import io.github.raghavsatyadev.dashlink.ui.dashcam.DashReadyScreen
@@ -71,19 +66,9 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     DashHomeModeScreen(
       enabled,
       onToggle = env.dashSetup::setHomeLauncherEnabled,
-      onNext = { nav.open(DashNetworks) },
-      onBack = nav::back,
-      deviceSecure = env.dashSetup.deviceSecure,
-    )
-  }
-  entry<DashNetworks> {
-    var chosen by rememberSaveable { mutableStateOf(SampleData.networks.take(1)) }
-    DashNetworksScreen(
-      networks = SampleData.networks,
-      chosen = chosen.toSet(),
-      onToggle = { name -> chosen = if (name in chosen) chosen - name else chosen + name },
       onNext = { nav.open(DashScanPair) },
       onBack = nav::back,
+      deviceSecure = env.dashSetup.deviceSecure,
     )
   }
   entry<DashScanPair> {
