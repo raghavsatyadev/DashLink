@@ -3,6 +3,7 @@ package io.github.raghavsatyadev.dashlink.link
 import io.github.raghavsatyadev.appkit.lan.AddressKeeper
 import io.github.raghavsatyadev.appkit.lan.LanDiscovery
 import io.github.raghavsatyadev.appkit.lan.find
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -120,23 +121,31 @@ class ClientLinkManager(
   }
 
   suspend fun stop() {
-    job?.cancel()
+    val active = job
+    job = null
+    active?.cancel()
     _session.value?.close()
     _session.value = null
+    if (_state.value is LinkState.Connected) {
+      _state.value = if (dashcam() == null) LinkState.NotPaired else LinkState.Waiting(0L)
+    }
   }
 
   private suspend fun connectOnce(cam: PeerRecord, scope: CoroutineScope): ClientSession? {
     for (stage in LinkEscalation.plan(caps())) {
       _state.value = LinkState.Searching(stage)
       val s =
-        runCatching {
-            when (stage) {
-              LinkTransport.Lan -> lan(cam, scope)
-              LinkTransport.Ble -> ble?.attempt(cam, link, scope)
-              LinkTransport.Hotspot -> hotspot?.attempt(cam, link, scope)
-            }
+        try {
+          when (stage) {
+            LinkTransport.Lan -> lan(cam, scope)
+            LinkTransport.Ble -> ble?.attempt(cam, link, scope)
+            LinkTransport.Hotspot -> hotspot?.attempt(cam, link, scope)
           }
-          .getOrNull()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          null
+        }
       if (s != null) return s
     }
     return null
@@ -144,9 +153,18 @@ class ClientLinkManager(
 
   private suspend fun lan(cam: PeerRecord, scope: CoroutineScope): ClientSession? {
     for (hp in cam.lastLan) {
-      withTimeoutOrNull(ATTEMPT_MS) { runCatching { link.connectLan(cam, hp, scope) }.getOrNull() }?.let {
-        return it
-      }
+      withTimeoutOrNull(ATTEMPT_MS) {
+          try {
+            link.connectLan(cam, hp, scope)
+          } catch (e: CancellationException) {
+            throw e
+          } catch (_: Exception) {
+            null
+          }
+        }
+        ?.let {
+          return it
+        }
     }
     val found = discovery?.find(MdnsTag.of(cam.id)) ?: return null
     return withTimeoutOrNull(ATTEMPT_MS) { link.connectLan(cam, "${found.host}:${found.port}", scope) }

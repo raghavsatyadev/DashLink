@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * "Download All & Clear": pulls every closed segment (locked events first, then oldest -> newest),
@@ -64,13 +65,12 @@ class OffloadEngine(
     scope.launch { reachable.distinctUntilChanged().filter { it }.collect { startAll() } }
 
   /** One full pass; returns false when another pass is running or no Dashcam is reachable. */
-  suspend fun runOnce(): Boolean {
-    if (!running.tryLock()) return false
+  suspend fun runOnce(): Boolean = running.withLock {
     try {
       val link = links.current()
       if (link == null) {
         _state.update { it.copy(running = false, message = "Connect to your Dashcam over Wi-Fi to offload clips") }
-        return false
+        return@withLock false
       }
       _state.update { it.copy(running = true, message = "Checking ${link.dashcamName}…") }
       val segments = link.listSegments()
@@ -92,16 +92,15 @@ class OffloadEngine(
       flush(pending, _keepLocked.value)
       val st = _state.value
       _state.update { it.copy(message = "${st.done} of ${st.entries.size} clips saved and verified") }
-      return true
+      true
     } catch (e: CancellationException) {
       _state.update { it.copy(message = "Paused — resumes where it stopped") }
       throw e
     } catch (e: Exception) {
       _state.update { it.copy(message = e.message ?: "Offload stopped") }
-      return false
+      false
     } finally {
       _state.update { it.copy(running = false) }
-      running.unlock()
     }
   }
 

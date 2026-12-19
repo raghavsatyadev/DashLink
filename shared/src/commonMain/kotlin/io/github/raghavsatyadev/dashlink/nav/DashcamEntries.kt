@@ -187,6 +187,8 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
   }
   entry<Blackout> {
     val status by env.dashcam.status.collectAsState()
+    val realPeers by env.link.peers.collectAsState()
+    val linkLabel = if (realPeers.isEmpty()) "Not paired yet" else "${realPeers.size} paired"
     // Blackout is the recording root: arriving here (launch, HOME, reboot) starts the engine.
     LaunchedEffect(Unit) {
       val idle = !status.state.recording && status.sessionStartEpochMs == 0L
@@ -197,6 +199,7 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       setBlackoutWindow = env.dashSetup::setBlackoutWindow,
       onOpenStatus = { nav.open(DashcamHome) },
       onOpenRepair = { nav.open(DashRepair) },
+      linkLabel = linkLabel,
     )
   }
   entry<DashStatusOverlay> {

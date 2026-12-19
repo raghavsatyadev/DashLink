@@ -240,13 +240,22 @@ private fun RemoteSettingsDarkPreview() =
   }
 
 @Composable
-fun PairedDevicesScreen(peers: List<PairedPeer>, onEnroll: () -> Unit, onRevoke: (PairedPeer) -> Unit, onBack: () -> Unit) {
+fun PairedDevicesScreen(
+  peers: List<PairedPeer>,
+  onEnroll: () -> Unit,
+  onRevoke: (PairedPeer) -> Unit,
+  onBack: () -> Unit,
+  error: String? = null,
+) {
   val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
   DashScaffold(
     title = "Paired companions",
     onBack = onBack,
     bottomBar = { ActionBar("Add a Companion", onEnroll) },
   ) {
+    if (!error.isNullOrBlank()) {
+      Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    }
     if (peers.isEmpty()) {
       HeroText("Nothing to show yet", "Connect to the dashcam to see which companions are paired with it.")
     } else {

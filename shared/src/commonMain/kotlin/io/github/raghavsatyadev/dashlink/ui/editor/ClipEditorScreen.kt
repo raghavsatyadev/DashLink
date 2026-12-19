@@ -61,7 +61,10 @@ fun ClipEditorScreen(
     bottomBar = { ActionBar("Save as new copy", onSaveCopy, primaryEnabled = !busy && unavailableReason == null && state.durationMs > 0) },
   ) {
     ClipSurface(player, "Original clip (read-only)") { EditorCanvas(state, positionMs) }
-    PlayerControls(player, state.trim.start) { state.trim = it.coerceAtMost(state.trim.endInclusive - 0.02f)..state.trim.endInclusive }
+    PlayerControls(player, state.trim.start) {
+      val maxStart = (state.trim.endInclusive - 0.02f).coerceAtLeast(0f)
+      state.trim = it.coerceIn(0f, maxStart)..state.trim.endInclusive
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       EditTool.entries.forEach { FilterChip(selected = state.tool == it, onClick = { state.tool = it }, label = { Text(it.label) }) }
     }

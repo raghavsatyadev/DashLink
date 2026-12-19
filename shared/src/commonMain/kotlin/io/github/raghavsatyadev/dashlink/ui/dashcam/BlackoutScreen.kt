@@ -163,6 +163,7 @@ fun BlackoutRoute(
   setBlackoutWindow: (Boolean) -> Unit,
   onOpenStatus: () -> Unit,
   onOpenRepair: () -> Unit,
+  linkLabel: String = "Not paired yet",
 ) {
   var wakes by remember { mutableIntStateOf(0) }
   var visible by remember { mutableStateOf(false) }
@@ -193,7 +194,7 @@ fun BlackoutRoute(
   }
   BlackoutScreen(
     hudVisible = visible,
-    hud = blackoutHud(status, now),
+    hud = blackoutHud(status, now, link = linkLabel),
     dot = dot,
     onTap = { wakes++ },
     onLongHold = onOpenRepair,

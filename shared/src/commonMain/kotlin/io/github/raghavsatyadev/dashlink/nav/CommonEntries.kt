@@ -83,7 +83,7 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
                   impactEnabled = true,
                 )
               }
-              env.prefs.setDashReady(chosenPreset.autoBlackout)
+              env.prefs.setDashReady(true)
               nav.resetTo(DashcamHome)
             } else {
               nav.resetTo(Home)

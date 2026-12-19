@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import kotlin.coroutines.cancellation.CancellationException
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.navigation3.runtime.EntryProviderScope
@@ -164,11 +165,28 @@ private fun EntryProviderScope<NavKey>.remoteEntries(nav: AppNav, env: AppEnv) {
     val status by env.link.dashcamStatus.collectAsState()
     val samplePeers = remember { mutableStateListOf(*SampleData.peers.toTypedArray()) }
     val real = realPeers.any { it.id == key.dashcamId }
+    var revokeError by remember { mutableStateOf<String?>(null) }
     PairedDevicesScreen(
       if (real) status?.peers.orEmpty().map { LinkUiMapping.peer(it, env.link.myDeviceId) } else samplePeers,
       onEnroll = { nav.open(EnrollCompanion(key.dashcamId)) },
-      onRevoke = { peer -> if (real) scope.launch { runCatching { env.link.revokePeer(peer.id) } } else samplePeers.remove(peer) },
+      onRevoke = { peer ->
+        if (real) {
+          scope.launch {
+            revokeError = null
+            try {
+              env.link.revokePeer(peer.id)
+            } catch (e: CancellationException) {
+              throw e
+            } catch (e: Exception) {
+              revokeError = e.message ?: "Could not remove companion."
+            }
+          }
+        } else {
+          samplePeers.remove(peer)
+        }
+      },
       onBack = nav::back,
+      error = revokeError,
     )
   }
   entry<EnrollCompanion> { key ->
