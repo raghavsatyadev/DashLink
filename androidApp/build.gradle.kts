@@ -133,7 +133,8 @@ dependencies {
   implementation(libs.androidx.media3.effect)
   implementation(appkit.androidx.work.runtime)
   implementation(libs.androidx.lifecycle.service)
-  implementation(appkit.bundles.room.mp)
+  implementation(appkit.appkit.encrypted.database)
+  implementation(appkit.room3.runtime.mp)
   ksp(appkit.room3.compiler.mp)
   // Phase 3 link: offline QR decode (ZXing) for DashScanPair; Ktor, crypto and lan-discovery come via :shared.
   implementation(libs.zxing.core)

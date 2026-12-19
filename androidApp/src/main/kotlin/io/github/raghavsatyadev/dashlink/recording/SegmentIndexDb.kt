@@ -14,8 +14,8 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
-import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import io.github.raghavsatyadev.appkit.database.EncryptedDatabaseDriver
 import io.github.raghavsatyadev.dashlink.recording.SegmentCategory
 import io.github.raghavsatyadev.dashlink.recording.SegmentRecord
 import io.github.raghavsatyadev.dashlink.recording.VideoCodec
@@ -130,7 +130,10 @@ abstract class SegmentIndexDb : RoomDatabase() {
   abstract fun segments(): SegmentDao
 
   companion object {
-    private const val NAME = "segment-index.db"
+    private const val NAME = "segment-index-encrypted.db"
+
+    /** Versions up to 0.1.2 kept the index here unencrypted; the driver moves it across. */
+    private const val PLAIN_NAME = "segment-index.db"
     @Volatile private var instance: SegmentIndexDb? = null
 
     private val MIGRATION_1_2 =
@@ -149,7 +152,12 @@ abstract class SegmentIndexDb : RoomDatabase() {
                 context.applicationContext,
                 name = context.applicationContext.getDatabasePath(NAME).absolutePath,
               )
-              .setDriver(BundledSQLiteDriver())
+              .setDriver(
+                EncryptedDatabaseDriver(
+                  context.applicationContext,
+                  plainFile = context.applicationContext.getDatabasePath(PLAIN_NAME),
+                )
+              )
               .setQueryCoroutineContext(Dispatchers.IO)
               .addMigrations(MIGRATION_1_2)
               .build()
