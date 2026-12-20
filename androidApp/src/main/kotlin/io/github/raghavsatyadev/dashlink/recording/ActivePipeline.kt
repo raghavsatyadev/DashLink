@@ -21,6 +21,12 @@ internal class ActivePipeline(
   val choice: EncoderChoice,
   var plan: PipelinePlan,
 ) {
+  /** What the encoder and effects were built with; [plan] moves on with live retunes. */
+  private val built = plan
+
+  /** The profile or overlay [next] wants can't be retuned live: rebuild at the next clip boundary. */
+  fun needsBoundaryRebuild(next: PipelinePlan): Boolean = next.profile != built.profile || next.overlay != built.overlay
+
   /** Graceful async stop: camera stops drawing, encoders drain to EOS, buses flush. */
   suspend fun stop() {
     camera.unbind()

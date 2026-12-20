@@ -126,6 +126,17 @@ class OpenSegment(
     partFile.delete()
   }
 
+  /**
+   * Closes a segment whose write failed but that already holds video. Whatever reached the disk is
+   * fsynced and the `.part` stays, so [PartRecovery] can salvage it on the next start.
+   */
+  fun closeKeepPart() {
+    runCatching { out.flush() }
+    runCatching { fileOut.fd.sync() }
+    runCatching { out.close() }
+    runCatching { fileOut.close() }
+  }
+
   /** The row indexed while this segment is still open (closed = false). */
   fun openRecord(): SegmentRecord =
     SegmentRecord(id, partFile.absolutePath, category, startEpochMs, 0, 0, "", false, cameraId, codec, false, sessionGroupId)

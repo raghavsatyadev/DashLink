@@ -1,22 +1,19 @@
 package io.github.raghavsatyadev.dashlink.triggers
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.content.Context
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
 import io.github.raghavsatyadev.dashlink.recording.RecordingConfig
+import io.github.raghavsatyadev.dashlink.telemetry.TelemetrySample
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Automatic Driving <-> Parking state machine:
@@ -24,7 +21,8 @@ import kotlinx.coroutines.launch
  * - While `autoParking` is enabled:
  *   - Power lost for 30 s (without car BT) -> parked.
  *   - Car Bluetooth disconnected (without USB power, after 30 s grace) -> parked.
- *   - Stationary for 5 min (GPS speed < 0.8 m/s and no vehicle movement) -> parked.
+ *   - Stationary for 5 min (fresh GPS fix < 0.8 m/s and no vehicle movement) -> parked. Without a fix
+ *     standing still can't be told from driving through a tunnel, so the 5 minutes start over.
  * - GPS speed >= 2.0 m/s while parked -> resumes `DRIVING`.
  *
  * Emits only `parked: Boolean`; `RecordingSession` maps `parked` + [RecordingConfig.parkingMode]
@@ -34,7 +32,7 @@ class CarAutomation(
   private val context: Context,
   private val scope: CoroutineScope,
   private val config: StateFlow<RecordingConfig>,
-  private val speedMps: () -> Float,
+  private val telemetry: () -> TelemetrySample,
   private val onParkedChanged: suspend (Boolean) -> Unit,
 ) {
   @Volatile private var charging = false
@@ -44,6 +42,8 @@ class CarAutomation(
   @Volatile private var lastMovedAtMs = SystemClock.elapsedRealtime()
   @Volatile private var parked = false
 
+  /** Keeps two mode switches (each rebuilds the pipeline) from overlapping; the last one wins. */
+  private val switchLock = Mutex()
   private var job: Job? = null
 
   fun start(initialCharging: Boolean, initialCarBt: Boolean) {
@@ -89,7 +89,7 @@ class CarAutomation(
   }
 
   fun onBluetoothChanged(connected: Boolean, device: BluetoothDevice?) {
-    if (!matchesCarBluetooth(device)) return
+    if (!CarBluetooth.matches(context, config.value, device)) return
     val now = SystemClock.elapsedRealtime()
     carBtConnected = connected
     if (connected) {
@@ -106,13 +106,14 @@ class CarAutomation(
       if (parked) setParked(false, "auto-parking disabled")
       return
     }
-    val speed = speedMps()
+    val sample = telemetry()
+    val speed = sample.speedMps
     if (speed >= DRIVING_SPEED_MPS) {
       lastMovedAtMs = nowMs
       if (parked) setParked(false, "vehicle moving (${"%.1f".format(speed)} m/s)")
       return
     }
-    if (speed >= STATIONARY_SPEED_MPS) {
+    if (!sample.hasFix || speed >= STATIONARY_SPEED_MPS) {
       lastMovedAtMs = nowMs
     }
 
@@ -129,37 +130,13 @@ class CarAutomation(
     }
   }
 
-  private suspend fun setParked(next: Boolean, reason: String) {
-    if (parked == next) return
-    parked = next
-    Log.i(TAG, "parked=$parked ($reason)")
-    onParkedChanged(parked)
-  }
-
-  @SuppressLint("MissingPermission")
-  private fun matchesCarBluetooth(device: BluetoothDevice?): Boolean {
-    if (device == null) return false
-    val configured = config.value.carBluetoothAddress.trim()
-    if (configured.isNotEmpty()) {
-      return device.address.equals(configured, ignoreCase = true)
+  private suspend fun setParked(next: Boolean, reason: String) =
+    switchLock.withLock {
+      if (parked == next) return@withLock
+      parked = next
+      Log.i(TAG, "parked=$next ($reason)")
+      onParkedChanged(next)
     }
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-      ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-    ) {
-      // Without BLUETOOTH_CONNECT we cannot distinguish car audio from DashLink's own BLE Client.
-      return false
-    }
-    // Ignore pure BLE peers (such as DashLink's own Client phone) so BLE reconnects never wake parked dashcam.
-    if (runCatching { device.type }.getOrDefault(BluetoothDevice.DEVICE_TYPE_UNKNOWN) == BluetoothDevice.DEVICE_TYPE_LE) {
-      return false
-    }
-    val btClass = runCatching { device.bluetoothClass }.getOrNull() ?: return false
-    val major = btClass.majorDeviceClass
-    val deviceClass = btClass.deviceClass
-    return deviceClass == BluetoothClass.Device.AUDIO_VIDEO_CAR_AUDIO ||
-      deviceClass == BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE ||
-      major == BluetoothClass.Device.Major.AUDIO_VIDEO
-  }
 
   private companion object {
     const val TAG = "CarAutomation"

@@ -26,6 +26,7 @@ class PartRecovery(private val dao: SegmentDao) {
   suspend fun recoverAll(dirs: List<File>): Int {
     var recovered = 0
     for (dir in dirs) {
+      Sidecars.deleteStaleTemps(dir)
       val parts = dir.listFiles { f -> f.isFile && f.name.endsWith(".mp4${OpenSegment.PART_SUFFIX}") }.orEmpty()
       for (part in parts) if (recover(part) != null) recovered++
     }

@@ -7,6 +7,7 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 /** What [EncodedRing] needs to save an event (called on the bus thread). */
@@ -41,11 +42,19 @@ interface EventHost {
  * thread then writes the buffered seconds plus 20-30 s of live samples into `events/<id>.mp4` with
  * the same hashed, fsynced writer as loop segments, and the row is stored locked. A new trigger
  * while an event is open extends it (up to [MAX_EXTRA_US]) instead of starting a second file.
+ *
+ * Every pipeline attaches through its own [newSink]. A bus that outlives its bounded shutdown can
+ * still call back; once a newer pipeline has delivered something, those late calls are ignored.
+ * [capacityBytes] is read again at each hand-over, so the slab grows with the configured bitrate.
  */
-class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink {
+class EncodedRing(private val host: EventHost, private val capacityBytes: () -> Int) {
   private class Trigger(val reason: EventReason, val ptsUs: Long)
 
-  private val slab = RingSlab(capacityBytes)
+  private val lock = Any()
+  private val sinkIds = AtomicInteger()
+  /** Id of the [newSink] that currently feeds the ring; guarded by [lock]. */
+  private var ownerId = 0
+  private var slab = RingSlab(capacityBytes())
   private val pending = AtomicReference<Trigger?>(null)
   private var videoFormat: Format? = null
   private var audioFormat: Format? = null
@@ -59,14 +68,39 @@ class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink 
     pending.set(Trigger(reason, SystemClock.elapsedRealtimeNanos() / 1000))
   }
 
-  override fun onFormat(track: TrackKind, format: Format) {
+  /** The ring's sink for one pipeline. Takes over from the previous sink on its first callback. */
+  fun newSink(): SampleSink {
+    val id = sinkIds.incrementAndGet()
+    return object : SampleSink {
+      override fun onFormat(track: TrackKind, format: Format) = owned(id) { this@EncodedRing.onFormat(track, format) }
+
+      override fun onSample(sample: EncodedSample) = owned(id) { this@EncodedRing.onSample(sample) }
+
+      override fun onFlush() = owned(id) { this@EncodedRing.onFlush() }
+    }
+  }
+
+  private inline fun owned(id: Int, block: () -> Unit) {
+    synchronized(lock) {
+      if (id < ownerId) return
+      if (id > ownerId) {
+        reset()
+        ownerId = id
+        val wanted = capacityBytes()
+        if (wanted > slab.capacity) slab = RingSlab(wanted)
+      }
+      block()
+    }
+  }
+
+  private fun onFormat(track: TrackKind, format: Format) {
     when (track) {
       TrackKind.VIDEO -> videoFormat = format
       TrackKind.AUDIO -> audioFormat = format
     }
   }
 
-  override fun onSample(sample: EncodedSample) {
+  private fun onSample(sample: EncodedSample) {
     if (sample.track == TrackKind.VIDEO) pending.getAndSet(null)?.let { onTrigger(it, sample) }
     if (slab.append(sample) && sample.track == TrackKind.VIDEO) {
       slab.prune(sample.ptsUs, host.preEventSeconds().coerceIn(MIN_PRE_S, MAX_PRE_S) * 1_000_000L)
@@ -88,8 +122,12 @@ class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink 
     }
   }
 
-  override fun onFlush() {
+  private fun onFlush() {
     pending.set(null)
+    reset()
+  }
+
+  private fun reset() {
     if (event != null) closeEvent()
     slab.clear()
     videoFormat = null
@@ -118,11 +156,14 @@ class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink 
     eventReason = trigger.reason
     eventEndUs = anchorUs + postUs
     eventCapUs = anchorUs + postUs + MAX_EXTRA_US
+    val startedNs = System.nanoTime()
     try {
       slab.forEach { e, bytes ->
         val s = EncodedSample(e.track, bytes, e.ptsUs, e.keyFrame)
         if (e.track == TrackKind.VIDEO) seg.writeVideo(s) else seg.writeAudio(s)
       }
+      val bufferedMs = (sample.ptsUs - baseUs) / 1000
+      Log.i(TAG, "event ${seg.id}: $bufferedMs ms buffered, written in ${(System.nanoTime() - startedNs) / 1_000_000} ms")
       host.onEventOpened(seg, trigger.reason)
     } catch (t: Throwable) {
       abandon(t)
@@ -163,8 +204,10 @@ class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink 
       return
     }
     try {
+      val startedNs = System.nanoTime()
       val record = seg.finish()
-      Log.i(TAG, "event ${record.id} saved: ${record.durationMs} ms ${record.sizeBytes} B")
+      val finishMs = (System.nanoTime() - startedNs) / 1_000_000
+      Log.i(TAG, "event ${record.id} saved: ${record.durationMs} ms ${record.sizeBytes} B, closed in $finishMs ms")
       host.onEventClosed(record, seg.basePtsUs, eventReason)
     } catch (t: Throwable) {
       // The .part stays; boot recovery salvages it and keeps it locked as an event.
@@ -180,8 +223,8 @@ class EncodedRing(private val host: EventHost, capacityBytes: Int) : SampleSink 
     if (seg != null && seg.videoSamples == 0) {
       runCatching { seg.abort() }
     } else if (seg != null) {
-      // Close underlying stream so FD never leaks; .part remains for PartRecovery.
-      runCatching { seg.abort() }
+      // The video written so far is the event: keep the .part for PartRecovery.
+      seg.closeKeepPart()
     }
     host.onEventError(t, seg?.id, seg?.startEpochMs)
   }

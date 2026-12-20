@@ -31,13 +31,18 @@ import io.github.raghavsatyadev.dashlink.recording.PreviewFrameEncoder
 import io.github.raghavsatyadev.dashlink.recording.RecordingSession
 import io.github.raghavsatyadev.dashlink.survival.ThermalBatteryGovernor
 import io.github.raghavsatyadev.dashlink.telemetry.GpsTelemetryTracker
+import io.github.raghavsatyadev.dashlink.triggers.CarBluetooth
 import io.github.raghavsatyadev.dashlink.triggers.TriggerHub
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The dashcam foreground service. Keeps recording with the screen off (partial wake lock), survives
@@ -51,6 +56,11 @@ class DashcamService : LifecycleService() {
   private var triggerHub: TriggerHub? = null
   private var wakeLock: PowerManager.WakeLock? = null
   private var runJob: Job? = null
+  /** The previous run while it is still flushing; a new run must not touch its files or camera. */
+  private var stopJob: Job? = null
+  private var startAfterStop = false
+  private var lastStartId = 0
+  private var activeTypes = 0
   private var receiversOn = false
   private var mediaReceiverOn = false
   private var unlockReceiverOn = false
@@ -67,6 +77,7 @@ class DashcamService : LifecycleService() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     super.onStartCommand(intent, flags, startId)
+    lastStartId = startId
     if (intent?.action == ACTION_STOP) {
       stopRecording()
       return START_NOT_STICKY
@@ -81,12 +92,17 @@ class DashcamService : LifecycleService() {
       return START_STICKY
     }
     if (runJob != null) return START_STICKY
+    if (stopJob != null) {
+      startAfterStop = true
+      return START_STICKY
+    }
     val users = getSystemService(UserManager::class.java)
     if (users.isUserUnlocked) startRecording() else waitForUnlock()
     return START_STICKY
   }
 
   override fun onDestroy() {
+    startAfterStop = false
     runJob?.cancel()
     runJob = null
     teardownReceivers()
@@ -131,6 +147,12 @@ class DashcamService : LifecycleService() {
         s.start()
         launch { g.state.collect { s.onGovernor(it) } }
         launch { config.drop(1).collect { s.onConfigChanged() } }
+        launch {
+          while (isActive) {
+            delay(TYPE_CHECK_MS)
+            addNewlyGrantedTypes()
+          }
+        }
         // Keep the notification text in step with what the engine is doing.
         launch {
           DashcamRuntime.status.map { it.state to it.message }.distinctUntilChanged().collect { (state, msg) ->
@@ -141,6 +163,8 @@ class DashcamService : LifecycleService() {
   }
 
   private fun stopRecording() {
+    startAfterStop = false
+    if (stopJob != null) return
     val s = session
     val job = runJob
     val g = governor
@@ -162,8 +186,8 @@ class DashcamService : LifecycleService() {
     governor = null
     triggerHub = null
     tracker = null
-    lifecycleScope.launch {
-      kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+    stopJob = lifecycleScope.launch {
+      withContext(NonCancellable) {
         job.cancel()
         g?.stop()
         // Flush the final segment + its telemetry sidecars before detaching TriggerHub and GPS.
@@ -171,16 +195,20 @@ class DashcamService : LifecycleService() {
         hub?.stop()
         t?.stop()
       }
-      ServiceCompat.stopForeground(this@DashcamService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-      stopSelf()
+      stopJob = null
+      if (startAfterStop) {
+        startAfterStop = false
+        startRecording()
+      } else {
+        ServiceCompat.stopForeground(this@DashcamService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        // A start that is already queued keeps the service alive.
+        stopSelf(lastStartId)
+      }
     }
   }
 
-  /**
-   * Foreground with only the types whose permissions are granted (Android 14+ throws otherwise).
-   * `connectedDevice` always qualifies through the normal CHANGE_NETWORK_STATE permission.
-   */
-  private fun goForeground(): Boolean {
+  /** Service types whose permissions are granted right now. */
+  private fun grantedTypes(): Int {
     var types = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     if (granted(Manifest.permission.CAMERA)) types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA
     val cfg = DashcamRuntime.config(this).value
@@ -191,9 +219,33 @@ class DashcamService : LifecycleService() {
     if (granted(Manifest.permission.ACCESS_FINE_LOCATION) || granted(Manifest.permission.ACCESS_COARSE_LOCATION)) {
       types = types or ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
     }
+    return types
+  }
+
+  /** Location or microphone granted mid-run only counts in the background once it is a type here. */
+  private fun addNewlyGrantedTypes() {
+    val types = activeTypes or grantedTypes()
+    if (types == activeTypes) return
+    val st = DashcamRuntime.status.value
+    runCatching {
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(st.state.label, st.message), types)
+        activeTypes = types
+        Log.i(TAG, "foreground types now $types")
+      }
+      // Refused while the app is in the background; the next check tries again.
+      .onFailure { Log.d(TAG, "foreground types $types refused: ${it.message}") }
+  }
+
+  /**
+   * Foreground with only the types whose permissions are granted (Android 14+ throws otherwise).
+   * `connectedDevice` always qualifies through the normal CHANGE_NETWORK_STATE permission.
+   */
+  private fun goForeground(): Boolean {
+    val types = grantedTypes()
     val notification = buildNotification(DashcamState.DRIVING.label, "")
     return try {
       ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, types)
+      activeTypes = types
       true
     } catch (e: Exception) {
       // Sticky restart from the background: camera/mic types are while-in-use only.
@@ -254,17 +306,21 @@ class DashcamService : LifecycleService() {
             triggerHub?.onPowerChanged(false)
           }
           BluetoothDevice.ACTION_ACL_CONNECTED -> {
-            DashcamRuntime.status.update { it.copy(carBluetooth = true) }
-            triggerHub?.onBluetoothChanged(true, device)
+            onCarBluetooth(true, device)
           }
           BluetoothDevice.ACTION_ACL_DISCONNECTED -> {
-            DashcamRuntime.status.update { it.copy(carBluetooth = false) }
-            triggerHub?.onBluetoothChanged(false, device)
+            onCarBluetooth(false, device)
           }
         }
         governor?.refresh()
       }
     }
+
+  private fun onCarBluetooth(connected: Boolean, device: BluetoothDevice?) {
+    if (!CarBluetooth.matches(this, DashcamRuntime.config(this).value, device)) return
+    DashcamRuntime.status.update { it.copy(carBluetooth = connected) }
+    triggerHub?.onBluetoothChanged(connected, device)
+  }
 
   private val mediaReceiver =
     object : BroadcastReceiver() {
@@ -380,6 +436,7 @@ class DashcamService : LifecycleService() {
     const val EXTRA_EVENT_REASON = "reason"
     private const val CHANNEL_ID = "recording"
     private const val NOTIFICATION_ID = 42
+    private const val TYPE_CHECK_MS = 5_000L
     private const val WAKE_TAG = "DashLink:recording"
   }
 }

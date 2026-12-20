@@ -18,7 +18,7 @@ import java.util.Locale
 /**
  * Live CameraX [OverlayEffect] that burns wall-clock timestamp, GPS speed, coordinates, and
  * optional vehicle plate onto the Preview stream before encoding. Attached only when
- * [PipelinePlan.overlay] is true (automatically off when parked or at thermal T1+).
+ * [PipelinePlan.overlay] is true (automatically off when parked or at thermal T2+).
  */
 class TelemetryOverlay(
   private val sample: () -> TelemetrySample,

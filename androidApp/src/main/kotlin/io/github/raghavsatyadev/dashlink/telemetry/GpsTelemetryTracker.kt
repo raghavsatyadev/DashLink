@@ -62,6 +62,7 @@ class GpsTelemetryTracker(
   private var windowGPeak: Float = 0f
 
   private var registered = false
+  private var failureLogged = false
   private var tickJob: Job? = null
 
   private val listener =
@@ -100,9 +101,22 @@ class GpsTelemetryTracker(
       history.filter { it.ptsUs in (startPtsUs - SAMPLE_PAD_US)..(endPtsUs + SAMPLE_PAD_US) }
     }
 
-  @SuppressLint("MissingPermission")
   fun start() {
     if (tickJob != null) return
+    if (!registerIfAllowed()) Log.i(TAG, "GPS unavailable or permission not granted; running clock/G-only telemetry")
+    tickJob =
+      scope.launch {
+        while (isActive) {
+          // Location may be granted while already recording.
+          if (!registered) registerIfAllowed()
+          recordTick()
+          delay(UPDATE_INTERVAL_MS)
+        }
+      }
+  }
+
+  @SuppressLint("MissingPermission")
+  private fun registerIfAllowed(): Boolean {
     val lm = locationManager
     if (lm != null && hasLocationPermission()) {
       runCatching {
@@ -120,17 +134,12 @@ class GpsTelemetryTracker(
           )
           registered = true
         }
-      }.onFailure { Log.w(TAG, "GPS registration failed", it) }
-    } else {
-      Log.i(TAG, "GPS unavailable or permission not granted; running clock/G-only telemetry")
-    }
-    tickJob =
-      scope.launch {
-        while (isActive) {
-          recordTick()
-          delay(UPDATE_INTERVAL_MS)
-        }
+      }.onFailure {
+        if (!failureLogged) Log.w(TAG, "GPS registration failed", it)
+        failureLogged = true
       }
+    }
+    return registered
   }
 
   fun stop() {

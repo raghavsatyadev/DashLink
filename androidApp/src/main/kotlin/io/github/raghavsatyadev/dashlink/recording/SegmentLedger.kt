@@ -6,7 +6,11 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Writes a clip's telemetry sidecars once it is closed (runs on the DB dispatcher). */
 fun interface SidecarSink {
@@ -126,6 +130,13 @@ class SegmentLedger(
     }
     if (id != null) db.launch { dao.delete(id) }
     status.update { it.copy(eventRecording = false, message = "Couldn't save an event: ${error.message ?: "write failed"}") }
+  }
+
+  /** Waits up to [timeoutMs] for queued rows and sidecars of clips that just closed. */
+  fun drainBlocking(timeoutMs: Long) {
+    val done =
+      runBlocking { withTimeoutOrNull(timeoutMs) { db.coroutineContext.job.children.toList().joinAll() } }
+    if (done == null) Log.w(TAG, "index writes still pending after $timeoutMs ms")
   }
 
   private fun overlapsEvent(start: Long, end: Long): Boolean =

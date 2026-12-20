@@ -63,7 +63,7 @@ class RecordingSession(
       codec = { pipeline?.choice?.codec ?: VideoCodec.H264 },
       nextSegmentBytes = { (pipeline?.encoder?.bitrate ?: 0).toLong() / 8 * config.value.segmentSeconds },
     )
-  private val ring = EncodedRing(ledger, RingSlab.sizeFor(context))
+  private val ring = EncodedRing(ledger) { RingSlab.sizeFor(context, config.value.profile) }
   private val segmentHost =
     SessionSegmentHost(
       quota = quota,
@@ -168,6 +168,7 @@ class RecordingSession(
     pipeline = null
     profileChangePending = false
     p?.stopImmediate()
+    ledger.drainBlocking(DB_DRAIN_MS)
     dbScope.cancel()
     markIdle()
   }
@@ -292,14 +293,11 @@ class RecordingSession(
     }
     val current = active.plan
     if (current.shape() != plan.shape()) {
-      val onlyProfileChanged =
-        current.state == plan.state &&
-          current.writeMode == plan.writeMode &&
-          current.overlay == plan.overlay &&
-          current.dualCamera == plan.dualCamera
-      if (onlyProfileChanged && !immediateShapeChange) {
+      // Thermal profile/overlay steps wait for the next clip so they never cut one short.
+      val canWait =
+        current.state == plan.state && current.writeMode == plan.writeMode && current.dualCamera == plan.dualCamera
+      if (canWait && !immediateShapeChange) {
         tuneLive(active, plan)
-        profileChangePending = true
       } else {
         rebuild("plan change ${current.state} -> ${plan.state}")
       }
@@ -315,7 +313,7 @@ class RecordingSession(
     val nightLadder = active.camera.resolveNightLadder(nightOn, config.value.nightShutterCap)
     active.camera.setTuning(CaptureTuning(fps = plan.fps, night = nightLadder, warm = tier >= ThermalTier.T1))
     active.plan = plan
-    profileChangePending = plan.profile != active.choice.profile
+    profileChangePending = active.needsBoundaryRebuild(plan)
     status.update { it.copy(state = plan.state, tier = tier, night = nightLadder) }
   }
 
@@ -335,7 +333,7 @@ class RecordingSession(
       val audioWanted = cfg.audioEnabled && plan.writeMode != WriteMode.KEYFRAMES && granted(Manifest.permission.RECORD_AUDIO)
       val newWriter = SegmentWriter(segmentHost, cfg.segmentSeconds * 1000L, cfg.fragmentMs, audioWanted, plan.writeMode)
       newBus.addSink(newWriter)
-      newBus.addSink(ring)
+      newBus.addSink(ring.newSink())
       extraSinks.forEach(newBus::addSink)
       val enc = VideoAudioEncoder(newBus, ::onPipelineError)
       if (audioWanted && !enc.startAudio(cfg.audioBitrate) { config.value.micMuted }) {
@@ -475,5 +473,7 @@ class RecordingSession(
 
   private companion object {
     const val TAG = "RecordingSession"
+    /** onDestroy runs on the main thread, so the wait for the last index rows stays short. */
+    const val DB_DRAIN_MS = 1_500L
   }
 }

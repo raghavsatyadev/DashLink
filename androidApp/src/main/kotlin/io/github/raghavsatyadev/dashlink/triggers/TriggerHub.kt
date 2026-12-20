@@ -42,7 +42,7 @@ class TriggerHub(
       context = context,
       scope = scope,
       config = config,
-      speedMps = { tracker.snapshot().speedMps },
+      telemetry = tracker::snapshot,
       onParkedChanged = { isParked ->
         parked = isParked
         impact.setParked(isParked)

@@ -2,13 +2,14 @@ package io.github.raghavsatyadev.dashlink.recording
 
 import android.app.ActivityManager
 import android.content.Context
+import android.util.Log
 import java.nio.ByteBuffer
 
 /**
  * A fixed direct-memory slab holding the last few seconds of encoded samples, oldest first. It is
- * allocated once per session, so the ring never churns the Java heap. Entries are packed one after
- * the other and wrap to the start when the end is reached; the oldest whole GOP makes room. Only
- * touched on the bus thread.
+ * allocated up front, so the ring never churns the Java heap. Entries are packed one after
+ * the other and wrap to the start when the end is reached; the oldest whole GOP makes room. Not
+ * thread-safe: [EncodedRing] guards it.
  */
 class RingSlab(val capacity: Int) {
   class Entry(val track: TrackKind, val ptsUs: Long, val keyFrame: Boolean, val offset: Int, val length: Int)
@@ -112,14 +113,34 @@ class RingSlab(val capacity: Int) {
   }
 
   companion object {
+    private const val TAG = "RingSlab"
     private const val MB = 1024 * 1024
 
-    /** 32 MB normally; 14 MB on low-RAM phones (<= 3 GB or `isLowRamDevice`). */
-    fun sizeFor(context: Context): Int {
+    private const val MIN_BYTES = 14 * MB
+    private const val MAX_BYTES = 40 * MB
+    /** Direct buffers count against the app heap, so low-RAM phones keep a shorter window. */
+    private const val LOW_RAM_MAX_BYTES = 24 * MB
+    /** Longest pre-event window (15 s) plus the GOPs [prune] keeps on top of it. */
+    private const val WINDOW_S = 15 + 3
+    private const val NIGHT_FACTOR = 1.35
+    /** Encoders overshoot their target and audio shares the slab. */
+    private const val HEADROOM = 1.15
+
+    /**
+     * Bytes needed for the longest window at [profile]'s night bitrate, capped at 40 MB (24 MB on
+     * low-RAM phones: <= 3 GB or `isLowRamDevice`).
+     */
+    fun sizeFor(context: Context, profile: VideoProfile): Int {
       val am = context.getSystemService(ActivityManager::class.java)
       val info = ActivityManager.MemoryInfo().also { am?.getMemoryInfo(it) }
       val low = am?.isLowRamDevice == true || (info.totalMem in 1..3L * 1024 * MB)
-      return if (low) 14 * MB else 32 * MB
+      val bytesPerSecond = profile.bitrate * NIGHT_FACTOR * HEADROOM / 8
+      val wanted = (bytesPerSecond * WINDOW_S).toInt()
+      val size = wanted.coerceIn(MIN_BYTES, if (low) LOW_RAM_MAX_BYTES else MAX_BYTES)
+      if (size < wanted) {
+        Log.w(TAG, "ring capped at ${size / MB} MB: ~${(size / bytesPerSecond).toInt()} s at night ${profile.label}")
+      }
+      return size
     }
   }
 }

@@ -6,6 +6,8 @@ import io.github.raghavsatyadev.dashlink.recording.SidecarSink
 import io.github.raghavsatyadev.dashlink.recording.Sidecars
 import io.github.raghavsatyadev.dashlink.recording.SpeedUnit
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -26,8 +28,12 @@ class TelemetrySidecarWriter(
     if (!mp4.exists()) return
     val durationMs = record.durationMs.coerceAtLeast(1_000L)
     val endPtsUs = basePtsUs + durationMs * 1_000L
+    val padded = tracker.samplesFor(basePtsUs, endPtsUs)
+    // Only the newest sample from before the clip describes its first frame; older ones would
+    // stack up as extra cues at 00:00.
+    val firstIndex = padded.indexOfLast { it.ptsUs <= basePtsUs }.coerceAtLeast(0)
     val samples =
-      tracker.samplesFor(basePtsUs, endPtsUs).ifEmpty {
+      padded.drop(firstIndex).ifEmpty {
         listOf(tracker.snapshot().copy(ptsUs = basePtsUs, epochMs = record.startEpochMs))
       }
     writeSrt(Sidecars.srt(mp4), samples, basePtsUs, durationMs, cfg)
@@ -88,10 +94,18 @@ class TelemetrySidecarWriter(
   }
 
   private fun atomicWrite(target: File, text: String) {
-    val tmp = File(target.parentFile, "${target.name}.tmp")
-    tmp.writeText(text, Charsets.UTF_8)
-    if (!tmp.renameTo(target)) {
-      target.writeText(text, Charsets.UTF_8)
+    val tmp = Sidecars.temp(target)
+    try {
+      FileOutputStream(tmp).use {
+        it.write(text.toByteArray(Charsets.UTF_8))
+        it.fd.sync()
+      }
+      if (!tmp.renameTo(target)) {
+        // Some SD card file systems refuse to rename over an existing file.
+        target.delete()
+        if (!tmp.renameTo(target)) throw IOException("rename failed: ${tmp.name}")
+      }
+    } finally {
       tmp.delete()
     }
   }

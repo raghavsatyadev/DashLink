@@ -260,8 +260,16 @@ class CameraCaptureEngine(
   private fun applyLowLightBoost(cam: Camera, enable: Boolean) {
     if (!lowLightBoostSupported || lastLlbEnabled == enable) return
     lastLlbEnabled = enable
-    runCatching { cam.cameraControl.enableLowLightBoostAsync(enable) }
-      .onFailure { Log.w(TAG, "enableLowLightBoost($enable) failed", it) }
+    // Forget the request if it fails, so the next tuning pass tries again.
+    val failed = { t: Throwable ->
+      Log.w(TAG, "enableLowLightBoost($enable) failed", t)
+      if (camera === cam && lastLlbEnabled == enable) lastLlbEnabled = null
+    }
+    runCatching {
+        val done = cam.cameraControl.enableLowLightBoostAsync(enable)
+        done.addListener({ runCatching { done.get() }.onFailure(failed) }, ContextCompat.getMainExecutor(context))
+      }
+      .onFailure(failed)
   }
 
   private fun applyEvCompensation(cam: Camera, boost: Boolean) {

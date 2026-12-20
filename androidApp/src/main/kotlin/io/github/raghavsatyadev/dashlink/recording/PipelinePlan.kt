@@ -27,7 +27,7 @@ data class PipelinePlan(
 
     /**
      * Null when nothing should record (parked with [ParkingMode.OFF]). [forced] is the encoder
-     * fallback (FHD failed -> HD). T1+: -30% bitrate; T2+: 720p, 24 fps; night: +35% bitrate.
+     * fallback (FHD failed -> HD). T1+: -30% bitrate; T2+: 720p, 24 fps, no overlay; night: +35% bitrate.
      */
     fun of(
       config: RecordingConfig,
@@ -47,7 +47,7 @@ data class PipelinePlan(
           fps = fps,
           bitrate = (profile.bitrate * tierFactor * nightFactor).toInt(),
           writeMode = WriteMode.ALL,
-          overlay = config.burnInOverlay && config.telemetryEnabled && tier == ThermalTier.T0,
+          overlay = config.burnInOverlay && config.telemetryEnabled && tier < ThermalTier.T2,
           dualCamera = config.dualCameraEnabled && tier < ThermalTier.T2,
         )
       }
