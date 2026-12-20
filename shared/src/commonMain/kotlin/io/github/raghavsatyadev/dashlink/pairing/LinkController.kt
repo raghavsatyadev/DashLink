@@ -110,6 +110,12 @@ interface LinkController {
   /** Client: triggers/locks an event on the connected Dashcam. */
   suspend fun lockEvent(segmentId: String? = null) {}
 
+  /**
+   * Client (owner only): parks the connected Dashcam or resumes full recording, then refreshes
+   * [dashcamStatus]. Throws `LinkException` when it can't.
+   */
+  suspend fun setParked(parked: Boolean) {}
+
   /** Client: lists segments stored on the connected Dashcam (empty when offline). */
   suspend fun listSegments(): List<SegmentInfo> = emptyList()
 

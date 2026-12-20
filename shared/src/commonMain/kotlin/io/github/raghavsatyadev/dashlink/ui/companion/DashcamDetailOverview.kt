@@ -61,11 +61,14 @@ import kotlin.math.roundToInt
 internal fun DashcamOverviewTab(
   dashcam: Dashcam,
   storage: StorageSummary,
+  parkRequest: ParkRequestState,
   onLive: () -> Unit,
+  onPark: (Boolean) -> Unit,
   onOffload: () -> Unit,
   onOpenSettings: () -> Unit,
 ) {
   HeroViewfinderCard(dashcam = dashcam, onLive = onLive)
+  dashcam.parked?.let { ParkControlCard(parked = it, stateLabel = dashcam.stateLabel, request = parkRequest, onPark = onPark) }
   TelemetryDeckCard(dashcam = dashcam, storage = storage)
   OffloadActionCard(storage = storage, onOffload = onOffload)
   HealthSummaryCard(dashcam = dashcam, onOpenSettings = onOpenSettings)

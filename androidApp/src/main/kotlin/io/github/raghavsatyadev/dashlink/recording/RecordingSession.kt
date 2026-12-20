@@ -211,6 +211,7 @@ class RecordingSession(
   suspend fun setParked(parked: Boolean) {
     if (this.parked == parked) return
     this.parked = parked
+    status.update { it.copy(parked = parked) }
     Log.i(TAG, "parked=$parked")
     if (running) applyState(force = true, immediateShapeChange = true)
   }

@@ -31,6 +31,9 @@ enum class CommandType(val code: Byte, val destructive: Boolean) {
   RequestHotspot(10, false),
   StartPreview(11, false),
   StopPreview(12, false),
+
+  /** Only send to a Dashcam that reports [StatusResult.parked]; older ones can't decode it. */
+  SetParked(13, true),
 }
 
 /**
@@ -125,12 +128,16 @@ class StatusResult(
   val eventsCount: Int = 0,
   val micMuted: Boolean = false,
   val charging: Boolean = false,
+  /** Whether the running session is in parking mode; null when nothing records or on older Dashcams. */
+  val parked: Boolean? = null,
 )
 
 @Serializable
 class PeerSummary(val id: String, val name: String, val kind: PeerKind, val role: PeerRole, val addedAtMs: Long)
 
 @Serializable class SetConfigPayload(val entries: Map<String, String>)
+
+@Serializable class SetParkedPayload(val parked: Boolean)
 
 @Serializable class LockEventPayload(val segmentId: String? = null)
 

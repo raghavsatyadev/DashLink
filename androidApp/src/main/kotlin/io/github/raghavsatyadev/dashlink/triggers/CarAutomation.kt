@@ -24,6 +24,7 @@ import kotlinx.coroutines.sync.withLock
  * - Plugged in or on car Bluetooth never parks, however long the car stands still: a traffic jam must
  *   stay fully recorded. In a car whose USB stays powered, unplugging the phone parks it.
  * - GPS speed >= 2.0 m/s while parked -> resumes `DRIVING`.
+ * - The Companion's "Park now" / "Resume recording" ([requestParked]) works with `autoParking` off too.
  *
  * Emits only `parked: Boolean`; `RecordingSession` maps `parked` + [RecordingConfig.parkingMode]
  * to `PARKING_BUFFERED` / `PARKING_TIMELAPSE` / `PARKING_LOW_BITRATE` / `PARKED_OFF`.
@@ -41,6 +42,9 @@ class CarAutomation(
   @Volatile private var btLostAtMs = 0L
   @Volatile private var parked = false
 
+  /** Parked from the Companion: stays parked even with `autoParking` off. */
+  @Volatile private var manualPark = false
+
   /** Keeps two mode switches (each rebuilds the pipeline) from overlapping; the last one wins. */
   private val switchLock = Mutex()
   private var job: Job? = null
@@ -53,6 +57,7 @@ class CarAutomation(
     powerLostAtMs = if (initialCharging) 0L else now
     btLostAtMs = 0L
     parked = false
+    manualPark = false
     job =
       scope.launch {
         launch { config.collect { evaluate(SystemClock.elapsedRealtime()) } }
@@ -67,6 +72,7 @@ class CarAutomation(
     job?.cancel()
     job = null
     parked = false
+    manualPark = false
   }
 
   fun onPowerChanged(isCharging: Boolean) {
@@ -92,14 +98,31 @@ class CarAutomation(
     }
   }
 
-  private suspend fun evaluate(nowMs: Long) {
-    if (!config.value.autoParking) {
-      if (parked) setParked(false, "auto-parking disabled")
-      return
+  /**
+   * Parks or resumes on the owner's request. Returns false (and does nothing) when asked to park a
+   * moving car. After a manual resume the car parks again only once power or car Bluetooth is lost anew.
+   */
+  suspend fun requestParked(park: Boolean): Boolean {
+    if (park) {
+      if (telemetry().speedMps >= DRIVING_SPEED_MPS) return false
+      manualPark = true
+      setParked(true, "requested from the Companion")
+    } else {
+      powerLostAtMs = 0L
+      btLostAtMs = 0L
+      setParked(false, "requested from the Companion")
     }
+    return true
+  }
+
+  private suspend fun evaluate(nowMs: Long) {
     val speed = telemetry().speedMps
     if (speed >= DRIVING_SPEED_MPS) {
       if (parked) setParked(false, "vehicle moving (${"%.1f".format(speed)} m/s)")
+      return
+    }
+    if (!config.value.autoParking) {
+      if (parked && !manualPark) setParked(false, "auto-parking disabled")
       return
     }
     if (parked) return
@@ -115,6 +138,7 @@ class CarAutomation(
 
   private suspend fun setParked(next: Boolean, reason: String) =
     switchLock.withLock {
+      if (!next) manualPark = false
       if (parked == next) return@withLock
       parked = next
       Log.i(TAG, "parked=$next ($reason)")

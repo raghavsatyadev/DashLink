@@ -220,6 +220,7 @@ class LinkServerCore(
       eventsCount = eventsCount,
       micMuted = micMuted,
       charging = charging,
+      parked = parked,
     )
 
   companion object {

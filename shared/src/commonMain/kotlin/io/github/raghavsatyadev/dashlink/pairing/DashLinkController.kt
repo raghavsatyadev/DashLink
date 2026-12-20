@@ -27,6 +27,7 @@ import io.github.raghavsatyadev.dashlink.link.PreviewFrameMsg
 import io.github.raghavsatyadev.dashlink.link.RevokePeerPayload
 import io.github.raghavsatyadev.dashlink.link.SegmentInfo
 import io.github.raghavsatyadev.dashlink.link.SetConfigPayload
+import io.github.raghavsatyadev.dashlink.link.SetParkedPayload
 import io.github.raghavsatyadev.dashlink.link.StartPreviewPayload
 import io.github.raghavsatyadev.dashlink.link.StatusResult
 import io.github.raghavsatyadev.dashlink.link.TransportAttempt
@@ -295,6 +296,16 @@ class DashLinkController(
   override suspend fun lockEvent(segmentId: String?) {
     val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
     session.command(CommandType.LockEvent, LockEventPayload(segmentId).toCbor(), identity.sig, clock())
+  }
+
+  override suspend fun setParked(parked: Boolean) {
+    val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
+    try {
+      session.command(CommandType.SetParked, SetParkedPayload(parked).toCbor(), identity.sig, clock())
+    } catch (e: LinkException) {
+      throw if (e.message == "forbidden") LinkException("Only the dashcam's owner can park it") else e
+    }
+    refreshStatus()
   }
 
   override suspend fun listSegments(): List<SegmentInfo> {

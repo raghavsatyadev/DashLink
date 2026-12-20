@@ -12,6 +12,7 @@ import io.github.raghavsatyadev.dashlink.link.PeerRecord
 import io.github.raghavsatyadev.dashlink.link.PushUpdatePayload
 import io.github.raghavsatyadev.dashlink.link.RequestHotspotPayload
 import io.github.raghavsatyadev.dashlink.link.SetConfigPayload
+import io.github.raghavsatyadev.dashlink.link.SetParkedPayload
 import io.github.raghavsatyadev.dashlink.link.fromCbor
 import io.github.raghavsatyadev.dashlink.link.toCbor
 import io.github.raghavsatyadev.dashlink.recording.ConfigCodec
@@ -30,6 +31,8 @@ class DashcamCommands(
   private val wipePairings: () -> Unit,
   /** Triggers a live buffered pre+post event clip when the dashcam is actively recording. */
   private val triggerLiveEvent: () -> Boolean = { false },
+  /** Parks or resumes the running session; throws [LinkException] when it can't. */
+  private val setParked: suspend (Boolean) -> Unit = { throw LinkException("unsupported") },
   /** Authorizes the next `POST /v1/update` from an ADMIN peer (Dev/Git only; throws in Prod). */
   private val authorizeUpdate: (peerId: String, payload: PushUpdatePayload) -> Unit = { _, _ ->
     throw LinkException("Self-update is not enabled in this build")
@@ -55,6 +58,10 @@ class DashcamCommands(
       }
       CommandType.SetConfig -> {
         applyConfig(payload.fromCbor<SetConfigPayload>().entries)
+        ByteArray(0)
+      }
+      CommandType.SetParked -> {
+        setParked(payload.fromCbor<SetParkedPayload>().parked)
         ByteArray(0)
       }
       CommandType.RequestHotspot -> {

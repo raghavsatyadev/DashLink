@@ -154,6 +154,8 @@ data class RecordingStatus(
   val batteryTempC: Float = Float.NaN,
   val charging: Boolean = false,
   val carBluetooth: Boolean = false,
+  /** This run is in parking mode, also while a thermal or battery pause hides that in [state]. */
+  val parked: Boolean = false,
   val micMuted: Boolean = false,
   val storage: StorageStats = StorageStats(),
   /** Last non-fatal problem (no camera, codec fallback, storage full); blank when fine. */

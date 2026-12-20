@@ -35,6 +35,7 @@ import io.github.raghavsatyadev.dashlink.triggers.CarBluetooth
 import io.github.raghavsatyadev.dashlink.triggers.TriggerHub
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -103,6 +104,7 @@ class DashcamService : LifecycleService() {
 
   override fun onDestroy() {
     startAfterStop = false
+    DashcamRuntime.parkRequest = null
     runJob?.cancel()
     runJob = null
     teardownReceivers()
@@ -138,12 +140,15 @@ class DashcamService : LifecycleService() {
     tracker = t
     val hub = TriggerHub(this, lifecycleScope, s, t, config, DashcamRuntime.status)
     triggerHub = hub
+    DashcamRuntime.status.update { it.copy(parked = false) }
     runJob =
       lifecycleScope.launch {
         g.start()
         s.onGovernor(g.state.value)
         t.start()
         hub.start()
+        // On the service's scope, so a Companion that disconnects can't cut a mode switch short.
+        DashcamRuntime.parkRequest = { park -> lifecycleScope.async { hub.requestParked(park) }.await() }
         s.start()
         launch { g.state.collect { s.onGovernor(it) } }
         launch { config.drop(1).collect { s.onConfigChanged() } }
@@ -164,6 +169,7 @@ class DashcamService : LifecycleService() {
 
   private fun stopRecording() {
     startAfterStop = false
+    DashcamRuntime.parkRequest = null
     if (stopJob != null) return
     val s = session
     val job = runJob

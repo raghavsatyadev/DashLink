@@ -32,6 +32,8 @@ import io.github.raghavsatyadev.dashlink.service.AndroidDashcamController
 import io.github.raghavsatyadev.dashlink.recording.ConfigCodec
 import io.github.raghavsatyadev.dashlink.service.DashcamRuntime
 import io.github.raghavsatyadev.dashlink.service.DashcamService
+import io.github.raghavsatyadev.dashlink.link.LinkException
+import io.github.raghavsatyadev.dashlink.recording.DashcamState
 import io.github.raghavsatyadev.dashlink.update.PendingUpdateManager
 import io.github.raghavsatyadev.dashlink.update.platformUpdateInstaller
 import androidx.core.content.ContextCompat
@@ -130,6 +132,10 @@ class AndroidLink private constructor(context: Context) {
               .getOrDefault(false)
           }
         },
+        setParked = { park ->
+          val request = DashcamRuntime.parkRequest ?: throw LinkException("The dashcam isn't recording")
+          if (!request(park)) throw LinkException("The car is moving, so it keeps recording")
+        },
         authorizeUpdate = pendingUpdates::authorize,
       )
     val core = controller.serverCore(::status, commands)
@@ -172,6 +178,7 @@ class AndroidLink private constructor(context: Context) {
       eventsCount = s.eventsSaved,
       micMuted = s.micMuted,
       charging = s.charging,
+      parked = s.parked.takeIf { DashcamRuntime.parkRequest != null && s.state != DashcamState.IDLE },
     )
   }
 

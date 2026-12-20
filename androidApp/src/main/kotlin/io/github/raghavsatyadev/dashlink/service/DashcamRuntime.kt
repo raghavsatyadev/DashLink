@@ -19,6 +19,10 @@ import kotlinx.coroutines.flow.update
  */
 object DashcamRuntime {
   val status = MutableStateFlow(RecordingStatus())
+
+  /** Parks or resumes the running session; null while nothing records. Returns false if the car is moving. */
+  @Volatile var parkRequest: (suspend (Boolean) -> Boolean)? = null
+
   private var _config: MutableStateFlow<RecordingConfig>? = null
 
   fun config(context: Context): MutableStateFlow<RecordingConfig> =

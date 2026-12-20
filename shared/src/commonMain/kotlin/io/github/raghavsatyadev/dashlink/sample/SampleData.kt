@@ -33,6 +33,10 @@ data class Dashcam(
   val storageTotalGb: Float,
   val lenses: List<CameraLens>,
   val lastSeen: String,
+  /** In parking mode; null when it isn't recording or can't be parked remotely (hides the control). */
+  val parked: Boolean? = null,
+  /** What the Dashcam says it is doing, e.g. "Parked · motion watch". */
+  val stateLabel: String = "",
 )
 
 enum class ClipKind(val label: String) {
@@ -77,6 +81,8 @@ object SampleData {
         storageTotalGb = 64f,
         lenses = listOf(CameraLens.Front, CameraLens.Cabin),
         lastSeen = "Now",
+        parked = false,
+        stateLabel = "Recording",
       ),
       Dashcam(
         id = "dc-galaxy-a50",
@@ -90,6 +96,8 @@ object SampleData {
         storageTotalGb = 32f,
         lenses = listOf(CameraLens.Front),
         lastSeen = "4 min ago",
+        parked = true,
+        stateLabel = "Parked · motion watch",
       ),
     )
 

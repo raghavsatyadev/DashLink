@@ -24,12 +24,16 @@ import io.github.raghavsatyadev.dashlink.ui.companion.HomeScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.LiveViewScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.MotionZoneEditorScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.PairedDevicesScreen
+import io.github.raghavsatyadev.dashlink.ui.companion.ParkRequestState
 import io.github.raghavsatyadev.dashlink.ui.companion.RemoteSettingsScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.remoteRows
 import io.github.raghavsatyadev.dashlink.recording.ConfigCodec
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private const val STATUS_REFRESH_MS = 5_000L
 
 /** Phone/PC side: pairing, Home, per-dashcam detail and its tools. Sample mode fills the lists. */
 fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
@@ -66,6 +70,17 @@ fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
     var tab by rememberSaveable { mutableStateOf(key.tab) }
     val id = key.dashcamId
     val clips = clipsFor(env, id)
+    val scope = rememberCoroutineScope()
+    var park by remember(id) { mutableStateOf(ParkRequestState()) }
+    val peers by env.link.peers.collectAsState()
+    val isReal = peers.any { it.id == id }
+    // The dashcam parks and resumes by itself too, so keep what's on screen current.
+    LaunchedEffect(id, isReal, park.busy) {
+      while (isReal && !park.busy) {
+        env.link.refreshStatus()
+        delay(STATUS_REFRESH_MS)
+      }
+    }
     DashcamDetailScreen(
       dashcam = dashcamFor(env, id),
       clips = clips,
@@ -78,8 +93,21 @@ fun EntryProviderScope<NavKey>.companionEntries(nav: AppNav, env: AppEnv) {
           onClip = { nav.open(ClipPlayer(id, it.id)) },
           onOffload = { nav.open(OffloadQueue(id)) },
           onSettings = { nav.open(RemoteSettings(id, it)) },
+          onPark = { parked ->
+            if (!isReal) {
+              park = ParkRequestState(note = "Sample mode: no dashcam connected.")
+            } else {
+              park = ParkRequestState(busy = true)
+              scope.launch {
+                val error = runCatching { env.link.setParked(parked) }.exceptionOrNull()
+                if (error is CancellationException) throw error
+                park = ParkRequestState(note = error?.let { it.message ?: "Couldn't reach the dashcam." })
+              }
+            }
+          },
         ),
       storage = storageFor(env, id, clips),
+      parkRequest = park,
     )
   }
   entry<LiveView> { key ->

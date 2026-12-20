@@ -34,7 +34,13 @@ object LinkUiMapping {
       id = peer.id,
       name = status?.name ?: peer.name,
       model = "Paired dashcam",
-      state = if (status?.recording == true) RecordingState.Recording else RecordingState.Paused,
+      state =
+        when {
+          // A thermal or battery pause while parked is still parked to the owner.
+          status?.parked == true -> RecordingState.Parked
+          status?.recording == true -> RecordingState.Recording
+          else -> RecordingState.Paused
+        },
       transport = transport,
       batteryPercent = status?.batteryPct?.coerceAtLeast(0) ?: 0,
       temperatureC = 0,
@@ -43,6 +49,8 @@ object LinkUiMapping {
       storageTotalGb = free,
       lenses = listOf(CameraLens.Front),
       lastSeen = if (transport == LinkTransport.Offline) "Searching" else "Now",
+      parked = status?.parked.takeIf { transport != LinkTransport.Offline },
+      stateLabel = status?.stateLabel.orEmpty(),
     )
   }
 

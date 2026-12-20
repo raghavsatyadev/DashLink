@@ -202,6 +202,7 @@
     - {"action": "tap_text", "target": "Details"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Overview"}
+    - {"action": "assert_ui_text", "value": "Park now"}
     - {"action": "tap_text", "target": "Clips"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Highway NH48"}

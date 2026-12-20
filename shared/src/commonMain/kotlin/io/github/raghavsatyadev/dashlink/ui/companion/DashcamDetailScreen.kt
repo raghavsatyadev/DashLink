@@ -58,6 +58,7 @@ fun DashcamDetailScreen(
   tab: DetailTab,
   actions: DashcamDetailActions,
   storage: StorageSummary = StorageSummary(),
+  parkRequest: ParkRequestState = ParkRequestState(),
 ) {
   val eventClips = clips.filter { it.kind != ClipKind.Loop }
   DashScaffold(
@@ -83,7 +84,9 @@ fun DashcamDetailScreen(
         DashcamOverviewTab(
           dashcam = dashcam,
           storage = storage,
+          parkRequest = parkRequest,
           onLive = actions.onLive,
+          onPark = actions.onPark,
           onOffload = actions.onOffload,
           onOpenSettings = { actions.onSettings(SettingsSection.Recording) },
         )
@@ -101,9 +104,11 @@ class DashcamDetailActions(
   val onClip: (Clip) -> Unit,
   val onOffload: () -> Unit,
   val onSettings: (SettingsSection) -> Unit,
+  /** True parks the dashcam, false resumes full recording. */
+  val onPark: (Boolean) -> Unit,
 ) {
   companion object {
-    val None = DashcamDetailActions({}, {}, {}, {}, {}, {})
+    val None = DashcamDetailActions({}, {}, {}, {}, {}, {}, {})
   }
 }
 

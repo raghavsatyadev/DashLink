@@ -107,6 +107,9 @@ class TriggerHub(
     parked = false
   }
 
+  /** Companion "Park now" / "Resume recording"; false when the car is moving. */
+  suspend fun requestParked(park: Boolean): Boolean = automation.requestParked(park)
+
   fun onPowerChanged(charging: Boolean) = automation.onPowerChanged(charging)
 
   fun onBluetoothChanged(connected: Boolean, device: BluetoothDevice?) =
