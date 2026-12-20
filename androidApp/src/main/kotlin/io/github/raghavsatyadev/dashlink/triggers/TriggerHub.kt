@@ -56,7 +56,6 @@ class TriggerHub(
       context = context,
       config = { config.value },
       onGForce = tracker::recordG,
-      onMotionSample = { automation.onVehicleMovement() },
       onTrigger = session::triggerEvent,
     )
 

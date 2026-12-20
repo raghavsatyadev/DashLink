@@ -28,7 +28,6 @@ class ImpactDetector(
   context: Context,
   private val config: () -> RecordingConfig,
   private val onGForce: (Float) -> Unit,
-  private val onMotionSample: () -> Unit,
   private val onTrigger: (EventReason) -> Unit,
 ) {
   private val sensorManager = context.getSystemService(SensorManager::class.java)
@@ -142,7 +141,6 @@ class ImpactDetector(
     val totalMps2 = sqrt(lx * lx + ly * ly + lz * lz)
     val totalG = totalMps2 / GRAVITY
     onGForce(totalG)
-    if (totalG >= MOVEMENT_HINT_G) onMotionSample()
 
     if (!config().impactEnabled) {
       impulseActive = false
@@ -229,7 +227,6 @@ class ImpactDetector(
     const val DRIVING_G = 2.5f
     const val PARKED_G = 1.2f
     const val POTHOLE_HORIZ_G = 2.0f
-    const val MOVEMENT_HINT_G = 0.15f
     const val MAX_IMPULSE_MS = 150L
     const val IMPACT_COOLDOWN_MS = 3_000L
     const val WAKE_COOLDOWN_MS = 15_000L

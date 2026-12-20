@@ -96,7 +96,7 @@ fun remoteRows(section: SettingsSection, c: RecordingConfig): List<RemoteRow> =
       )
     SettingsSection.Parking ->
       listOf(
-        ToggleRow(K.AUTO_PARKING, "Auto parking", "Parks 30 s after power or car Bluetooth is lost, or after 5 min standing still", c.autoParking),
+        ToggleRow(K.AUTO_PARKING, "Auto parking", "Parks 30 s after the phone is unplugged and off car Bluetooth. Plugged in, it keeps recording", c.autoParking),
         ChoiceRow(K.PARKING_MODE, "When parked", parkingHint(c.parkingMode), ParkingMode.entries.map { it.name to it.label }, c.parkingMode.name),
         TextRow(K.CAR_BT, "Car Bluetooth address", "Blank: any car kit or hands-free device counts as the car", c.carBluetoothAddress, 17),
       )
