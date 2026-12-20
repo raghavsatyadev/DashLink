@@ -74,11 +74,12 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
   entry<DashScanPair> {
     val status by env.link.dashPairing.collectAsState()
     val dashStatus by env.dashcam.status.collectAsState()
+    val permissions by env.dashSetup.permissions.collectAsState()
     LaunchedEffect(Unit) {
       // The scanner needs the camera; Blackout restarts recording when the owner comes back.
       env.dashcam.stop()
-      if (env.link.dashPairing.value !is DashPairStatus.Connecting) env.link.resetDashPairing()
-      env.requestLinkPermissions()
+      // Keep Failed/Connecting so coming back from a failed confirm still shows why; only clear a finished pairing.
+      if (env.link.dashPairing.value is DashPairStatus.Done) env.link.resetDashPairing()
     }
     LaunchedEffect(status) {
       val s = status
@@ -104,6 +105,8 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
         env.link.resetDashPairing()
         nav.back()
       },
+      cameraGranted = permissions[DashPermission.CAMERA] == true,
+      onAllowCamera = { env.dashSetup.requestPermission(DashPermission.CAMERA) },
     )
   }
   entry<DashConfirmCode> { key ->
@@ -125,7 +128,13 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     DisposableEffect(Unit) {
       onDispose {
         val next = nav.current
-        if (next !is DashConfirmCode && next !is DashReady) env.link.resetDashPairing()
+        // Never wipe Failed (the scanner shows why) or Done (DashReady reads it).
+        val live = env.link.dashPairing.value
+        if (next !is DashConfirmCode && next !is DashReady &&
+          (live is DashPairStatus.Connecting || live is DashPairStatus.ConfirmSas)
+        ) {
+          env.link.resetDashPairing()
+        }
       }
     }
     DashConfirmCodeScreen(
@@ -153,13 +162,16 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     val status by env.dashcam.status.collectAsState()
     val peers by env.link.peers.collectAsState()
     val theme by env.prefs.theme.collectAsState()
+    val homeEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
     DashcamHomeScreen(
       status = status,
       pairedCompanionCount = peers.count { it.kind == PeerKind.Client },
       theme = theme,
       onTheme = env.prefs::setTheme,
       onStartDriving = {
-        env.prefs.setDashReady(true)
+        // A manual-start preset must not auto-boot into Blackout later.
+        if (env.prefs.dashcamLoopPreset.value.autoBlackout) env.prefs.setDashReady(true)
         if (!status.state.recording && env.dashSetup.permissions.value[DashPermission.CAMERA] == true) {
           env.dashcam.start()
         }
@@ -168,10 +180,14 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       onPair = { nav.open(DashScanPair) },
       onOpenStatus = { nav.open(DashStatusOverlay) },
       onSettings = { nav.open(Settings) },
+      showLauncherExit = homeEnabled || isDefaultHome,
+      onOpenDefaultLauncher = env.dashSetup::openDefaultLauncher,
     )
   }
   entry<Blackout> {
     val status by env.dashcam.status.collectAsState()
+    val homeEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
     val realPeers by env.link.peers.collectAsState()
     val linkLabel = if (realPeers.isEmpty()) "Not paired yet" else "${realPeers.size} paired"
     // Blackout is the recording root: arriving here (launch, HOME, reboot) starts the engine.
@@ -185,16 +201,23 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       onOpenStatus = { nav.open(DashcamHome) },
       onOpenRepair = { nav.open(DashRepair) },
       linkLabel = linkLabel,
+      showLauncherExit = homeEnabled || isDefaultHome,
+      onOpenDefaultLauncher = env.dashSetup::openDefaultLauncher,
     )
   }
   entry<DashStatusOverlay> {
     val status by env.dashcam.status.collectAsState()
+    val homeEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
     DashStatusOverlayScreen(
       status,
       onMicMuted = env.dashcam::setMicMuted,
       onBack = nav::back,
       onRepair = { nav.open(DashRepair) },
       onSettings = { nav.open(Settings) },
+      showLauncherExit = homeEnabled || isDefaultHome,
+      onOpenDefaultLauncher = env.dashSetup::openDefaultLauncher,
+      onOpenHomeSettings = env.dashSetup::openHomeSettings,
     )
   }
   entry<DashRepair> { DashRepairScreen(onShowScanner = { nav.open(DashScanPair) }, onCancel = nav::back) }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -94,6 +95,8 @@ fun BlackoutScreen(
   onLongHold: () -> Unit,
   onOpenStatus: () -> Unit,
   modifier: Modifier = Modifier,
+  showLauncherExit: Boolean = false,
+  onOpenDefaultLauncher: () -> Unit = {},
 ) {
   val tap by rememberUpdatedState(onTap)
   val hold by rememberUpdatedState(onLongHold)
@@ -124,13 +127,18 @@ fun BlackoutScreen(
       exit = fadeOut(),
       modifier = Modifier.align(Alignment.Center),
     ) {
-      BlackoutHudPanel(hud, onOpenStatus)
+      BlackoutHudPanel(hud, onOpenStatus, showLauncherExit, onOpenDefaultLauncher)
     }
   }
 }
 
 @Composable
-private fun BlackoutHudPanel(hud: BlackoutHud, onOpenStatus: () -> Unit) {
+private fun BlackoutHudPanel(
+  hud: BlackoutHud,
+  onOpenStatus: () -> Unit,
+  showLauncherExit: Boolean,
+  onOpenDefaultLauncher: () -> Unit,
+) {
   Column(
     Modifier.padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
@@ -149,7 +157,12 @@ private fun BlackoutHudPanel(hud: BlackoutHud, onOpenStatus: () -> Unit) {
     if (hud.message.isNotBlank()) {
       Text(hud.message, color = Color(0xFFFFB4A9), style = MaterialTheme.typography.bodyLarge)
     }
-    FilledTonalButton(onClick = onOpenStatus) { Text("Status") }
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      FilledTonalButton(onClick = onOpenStatus) { Text("Status") }
+      if (showLauncherExit) {
+        OutlinedButton(onClick = onOpenDefaultLauncher) { Text("Phone home") }
+      }
+    }
   }
 }
 
@@ -164,6 +177,8 @@ fun BlackoutRoute(
   onOpenStatus: () -> Unit,
   onOpenRepair: () -> Unit,
   linkLabel: String = "Not paired yet",
+  showLauncherExit: Boolean = false,
+  onOpenDefaultLauncher: () -> Unit = {},
 ) {
   var wakes by remember { mutableIntStateOf(0) }
   var visible by remember { mutableStateOf(false) }
@@ -199,6 +214,8 @@ fun BlackoutRoute(
     onTap = { wakes++ },
     onLongHold = onOpenRepair,
     onOpenStatus = onOpenStatus,
+    showLauncherExit = showLauncherExit,
+    onOpenDefaultLauncher = onOpenDefaultLauncher,
   )
 }
 
@@ -218,7 +235,7 @@ private fun BlackoutIdlePreview() =
 @Preview
 @Composable
 private fun BlackoutHudPreview() =
-  DashPreview(dark = true) { BlackoutScreen(true, sampleBlackoutHud, 0.3f to 0.7f, {}, {}, {}) }
+  DashPreview(dark = true) { BlackoutScreen(true, sampleBlackoutHud, 0.3f to 0.7f, {}, {}, {}, showLauncherExit = true) }
 
 @Preview
 @Composable

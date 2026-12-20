@@ -43,6 +43,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Process-wide secure link. A Dashcam runs the LAN server, mDNS announcer and BLE host; a Client
@@ -74,7 +76,14 @@ class AndroidLink private constructor(context: Context) {
       announcer = announcer,
     )
 
+  init {
+    // Pairing a Dashcam from onboarding happens before the saved role starts the server; make sure
+    // PairHello carries this phone's LAN address.
+    controller.ensureDashcamReady = { startDashcam() }
+  }
+
   private var server: DashcamLinkServer? = null
+  private val roleLock = Mutex()
   private var bleHost: DashcamBleHost? = null
   private val hotspotHost = DashcamHotspotHost(app) { server?.port() }
 
@@ -106,8 +115,8 @@ class AndroidLink private constructor(context: Context) {
     bleHost?.start(scope)
   }
 
-  private suspend fun startDashcam() {
-    if (server != null) return
+  private suspend fun startDashcam() = roleLock.withLock {
+    if (server != null) return@withLock
     val segments = SegmentSource(app)
     val pendingUpdates = PendingUpdateManager(platformUpdateInstaller())
     val commands =
@@ -153,7 +162,7 @@ class AndroidLink private constructor(context: Context) {
     ble.start(scope)
   }
 
-  private suspend fun stopDashcam() {
+  private suspend fun stopDashcam() = roleLock.withLock {
     bleHost?.stop()
     bleHost = null
     server?.stop()

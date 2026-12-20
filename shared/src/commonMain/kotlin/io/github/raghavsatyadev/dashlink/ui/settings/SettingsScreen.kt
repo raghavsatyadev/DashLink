@@ -35,6 +35,8 @@ data class SettingsState(
   val syncState: SyncState = SyncState(),
   val canPushApkUpdate: Boolean = false,
   val apkPushState: ApkPushState = ApkPushState(),
+  val homeLauncherEnabled: Boolean = false,
+  val isDefaultHome: Boolean = false,
 )
 
 class SettingsActions(
@@ -50,6 +52,9 @@ class SettingsActions(
   val onReplayOnboarding: () -> Unit = {},
   val onDiagnostics: () -> Unit = {},
   val onAbout: () -> Unit = {},
+  val onToggleHomeLauncher: (Boolean) -> Unit = {},
+  val onOpenDefaultLauncher: () -> Unit = {},
+  val onOpenHomeSettings: () -> Unit = {},
 )
 
 @Composable
@@ -81,6 +86,41 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
         trailingContent = {
           Switch(checked = state.aaPreviewWhileDriving, onCheckedChange = actions.onAaPreviewWhileDriving)
         },
+      )
+    }
+    if (state.platform.canBeDashcam &&
+      (state.role == AppRole.Dashcam || state.homeLauncherEnabled || state.isDefaultHome)
+    ) {
+      SectionHeader("Home launcher")
+      ListItem(
+        headlineContent = { Text("Use DashLink as home screen") },
+        supportingContent = {
+          Text(
+            when {
+              state.isDefaultHome -> "Currently active as default home app"
+              state.homeLauncherEnabled -> "Enabled — pick DashLink in Android's default home list"
+              else -> "Opens DashLink automatically after a restart"
+            }
+          )
+        },
+        trailingContent = {
+          Switch(checked = state.homeLauncherEnabled, onCheckedChange = actions.onToggleHomeLauncher)
+        },
+      )
+      ListItem(
+        headlineContent = { Text("Open phone home screen") },
+        supportingContent = {
+          Text(
+            if (state.isDefaultHome) "Exit Dashcam home mode and return to your normal launcher"
+            else "Go to your phone's home screen"
+          )
+        },
+        modifier = Modifier.clickable(onClick = actions.onOpenDefaultLauncher),
+      )
+      ListItem(
+        headlineContent = { Text("Change default home app") },
+        supportingContent = { Text("Open Android's default home app picker") },
+        modifier = Modifier.clickable(onClick = actions.onOpenHomeSettings),
       )
     }
     if (isClientMode) {
@@ -136,7 +176,9 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
 @Composable
 private fun SettingsAndroidLightPreview() =
   DashPreview(dark = false) {
-    SettingsScreen(SettingsState(AppPlatform.Android, AppRole.Dashcam, AppThemeMode.LIGHT, false), SettingsActions())
+    SettingsScreen(SettingsState(AppPlatform.Android, AppRole.Dashcam, AppThemeMode.LIGHT, false, homeLauncherEnabled = true),
+      SettingsActions(),
+    )
   }
 
 @Preview

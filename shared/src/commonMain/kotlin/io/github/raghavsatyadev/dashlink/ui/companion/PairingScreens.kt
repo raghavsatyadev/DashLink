@@ -5,7 +5,11 @@ package io.github.raghavsatyadev.dashlink.ui.companion
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,10 +19,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
@@ -43,6 +53,9 @@ import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.LivePreviewSurface
 import io.github.raghavsatyadev.dashlink.ui.common.PhaseNote
 import io.github.raghavsatyadev.dashlink.ui.common.SasCode
+import io.github.raghavsatyadev.dashlink.ui.common.tnum
+import kotlin.time.Clock
+import kotlinx.coroutines.delay
 
 @Composable
 fun CompanionWelcomeScreen(
@@ -85,11 +98,13 @@ fun ShowPairQrScreen(
   onRetry: () -> Unit,
   onBack: () -> Unit,
   onRedeemInvite: ((String) -> Unit)? = null,
+  onRefresh: () -> Unit = onRetry,
+  nowMsProvider: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) {
   var invite by remember { mutableStateOf("") }
   val failed = status is ClientPairStatus.Failed || status is ClientPairStatus.Expired
   DashScaffold(
-    title = "Scan this with the dashcam phone",
+    title = "Pairing code",
     onBack = onBack,
     bottomBar = { if (failed) ActionBar("Make a new code", onRetry, "Cancel", onBack) },
   ) {
@@ -100,6 +115,8 @@ fun ShowPairQrScreen(
             Image(rememberQrCodePainter(status.uri), contentDescription = "Pairing QR code", modifier = Modifier.size(240.dp))
           }
         }
+        PairCodeTimer(status.expiresAtMs, nowMsProvider)
+        PairCodeActions(status.uri, onRefresh)
         Text(
           "On the dashcam phone, choose Scan code in the setup guide, or Pair device on its home screen. " +
             "Keep this open until it reads a 6-digit code aloud. The code works once, for 10 minutes.",
@@ -130,6 +147,56 @@ fun ShowPairQrScreen(
   }
 }
 
+/** "Expires in 09:58": ticks once a second; the listener swaps in a fresh code at 00:00. */
+@Composable
+private fun PairCodeTimer(expiresAtMs: Long, nowMsProvider: () -> Long) {
+  var now by remember(expiresAtMs) { mutableLongStateOf(nowMsProvider()) }
+  LaunchedEffect(expiresAtMs) {
+    while (true) {
+      now = nowMsProvider()
+      delay(1_000)
+    }
+  }
+  val seconds = ((expiresAtMs - now).coerceAtLeast(0L) + 999L) / 1_000L
+  val clock = "${(seconds / 60).toString().padStart(2, '0')}:${(seconds % 60).toString().padStart(2, '0')}"
+  Text(
+    "Expires in $clock · refreshes automatically",
+    style = MaterialTheme.typography.titleSmall.tnum(),
+    modifier = Modifier.fillMaxWidth(),
+    textAlign = TextAlign.Center,
+  )
+}
+
+/** Get a new code now, or copy the link to pair without a camera. */
+@Composable
+private fun PairCodeActions(uri: String, onRefresh: () -> Unit) {
+  val clipboard = LocalClipboardManager.current
+  var copied by remember { mutableStateOf(false) }
+  LaunchedEffect(copied) {
+    if (copied) {
+      delay(2_000)
+      copied = false
+    }
+  }
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+    OutlinedButton(onClick = onRefresh) {
+      Icon(DashIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
+      Text("New code")
+    }
+    OutlinedButton(
+      onClick = {
+        clipboard.setText(AnnotatedString(uri))
+        copied = true
+      }
+    ) {
+      Icon(DashIcons.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+      Spacer(Modifier.width(8.dp))
+      Text(if (copied) "Copied" else "Copy link")
+    }
+  }
+}
+
 @Composable
 private fun Waiting(title: String, body: String) {
   Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -138,15 +205,16 @@ private fun Waiting(title: String, body: String) {
   HeroText(title, body)
 }
 
-private val sampleShowing = ClientPairStatus.ShowingCode(FakeLinkController.SAMPLE_URI, 0)
+private const val PREVIEW_NOW_MS = 1_800_000_000_000L
+private val sampleShowing = ClientPairStatus.ShowingCode(FakeLinkController.SAMPLE_URI, PREVIEW_NOW_MS + 598_000L)
 
 @Preview
 @Composable
-private fun ShowPairQrLightPreview() = DashPreview(dark = false) { ShowPairQrScreen(sampleShowing, {}, {}) }
+private fun ShowPairQrLightPreview() = DashPreview(dark = false) { ShowPairQrScreen(sampleShowing, {}, {}, nowMsProvider = { PREVIEW_NOW_MS }) }
 
 @Preview
 @Composable
-private fun ShowPairQrDarkPreview() = DashPreview(dark = true) { ShowPairQrScreen(sampleShowing, {}, {}) }
+private fun ShowPairQrDarkPreview() = DashPreview(dark = true) { ShowPairQrScreen(sampleShowing, {}, {}, nowMsProvider = { PREVIEW_NOW_MS }) }
 
 @Preview
 @Composable

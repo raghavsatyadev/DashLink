@@ -35,6 +35,7 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
     val permissions by env.dashSetup.permissions.collectAsState()
     val batteryUnrestricted by env.dashSetup.batteryUnrestricted.collectAsState()
     val homeLauncherEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
     val peers by env.link.peers.collectAsState()
     val dashPairing by env.link.dashPairing.collectAsState()
     val clientPairing by env.link.clientPairing.collectAsState()
@@ -50,6 +51,7 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         permissions = permissions,
         batteryUnrestricted = batteryUnrestricted,
         homeLauncherEnabled = homeLauncherEnabled,
+        isDefaultHome = isDefaultHome,
         hasPairedDashcam = peers.any { it.kind == PeerKind.Dashcam },
         hasPairedClient = peers.any { it.kind == PeerKind.Client },
         dashPairStatus = dashPairing,
@@ -64,11 +66,18 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         DashLinkOnboardingActions(
           onTheme = env.prefs::setTheme,
           onRequestPermissions = env.dashSetup::requestPermissions,
+          onRequestPermission = env.dashSetup::requestPermission,
           onRequestBatteryUnrestricted = env.dashSetup::requestBatteryUnrestricted,
           onToggleHomeMode = env.dashSetup::setHomeLauncherEnabled,
-          onOpenDashScanner = { nav.open(DashScanPair) },
+          onOpenDashScanner = {
+            env.prefs.setRole(AppRole.Dashcam)
+            nav.open(DashScanPair)
+          },
           onRequestLinkPermissions = env.requestLinkPermissions,
-          onOpenPairQr = { nav.open(ShowPairQr) },
+          onOpenPairQr = {
+            env.prefs.setRole(AppRole.Companion)
+            nav.open(ShowPairQr)
+          },
           onStartSample = { scope.launch { env.sample.start() } },
           onComplete = { chosenRole, chosenPreset ->
             env.prefs.setRole(chosenRole)
@@ -83,7 +92,8 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
                   impactEnabled = true,
                 )
               }
-              env.prefs.setDashReady(true)
+              // "You start it" presets must not auto-boot into Blackout.
+              env.prefs.setDashReady(chosenPreset.autoBlackout)
               nav.resetTo(DashcamHome)
             } else {
               nav.resetTo(Home)
@@ -124,6 +134,9 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
     val syncConfig by env.sync.config.collectAsState()
     val syncState by env.sync.state.collectAsState()
     val apkPushState = env.apkPush?.state?.collectAsState()?.value ?: ApkPushState()
+    val homeLauncherEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
+    val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
+    LaunchedEffect(Unit) { env.dashSetup.refresh() }
     SettingsScreen(
       SettingsState(
         platform = env.platform,
@@ -135,6 +148,8 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         syncState = syncState,
         canPushApkUpdate = env.apkPush != null,
         apkPushState = apkPushState,
+        homeLauncherEnabled = homeLauncherEnabled,
+        isDefaultHome = isDefaultHome,
       ),
       SettingsActions(
         onBack = nav::back,
@@ -164,6 +179,9 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         },
         onDiagnostics = { nav.open(Diagnostics) },
         onAbout = { nav.open(About) },
+        onToggleHomeLauncher = env.dashSetup::setHomeLauncherEnabled,
+        onOpenDefaultLauncher = env.dashSetup::openDefaultLauncher,
+        onOpenHomeSettings = env.dashSetup::openHomeSettings,
       ),
     )
   }

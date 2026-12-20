@@ -62,6 +62,8 @@ fun DashcamHomeScreen(
   onPair: () -> Unit,
   onOpenStatus: () -> Unit,
   onSettings: () -> Unit,
+  showLauncherExit: Boolean = false,
+  onOpenDefaultLauncher: () -> Unit = {},
 ) {
   val isRecording = status.state.recording
   val dotColor =
@@ -83,6 +85,9 @@ fun DashcamHomeScreen(
     subtitle = "Dashcam",
     onBack = null,
     actions = {
+      if (showLauncherExit) {
+        IconButton(onClick = onOpenDefaultLauncher) { Icon(DashIcons.Home, contentDescription = "Phone home") }
+      }
       ExpressiveThemeToggleButton(mode = theme, onModeChange = onTheme)
       IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
     },
@@ -177,6 +182,18 @@ fun DashcamHomeScreen(
         Text("Status & Mic", maxLines = 1, softWrap = false)
       }
     }
+
+    if (showLauncherExit) {
+      OutlinedButton(
+        onClick = onOpenDefaultLauncher,
+        shapes = ButtonDefaults.shapes(),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Icon(DashIcons.Home, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text("Open phone home", maxLines = 1, softWrap = false)
+      }
+    }
   }
 }
 
@@ -205,6 +222,7 @@ private fun DashcamHomeLightPreview() =
       onPair = {},
       onOpenStatus = {},
       onSettings = {},
+      showLauncherExit = true,
     )
   }
 
@@ -221,5 +239,6 @@ private fun DashcamHomeDarkPreview() =
       onPair = {},
       onOpenStatus = {},
       onSettings = {},
+      showLauncherExit = true,
     )
   }

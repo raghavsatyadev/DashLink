@@ -36,7 +36,10 @@ class MainActivity : ComponentActivity() {
   private val dashSetup by lazy { AndroidDashSetupController(this) }
   private val dashcam by lazy { AndroidDashcamController(this) }
   private val link by lazy { AndroidLink.get(this) }
-  private val linkPermissions = LinkPermissions(this) { link.onPermissionsChanged() }
+  private val linkPermissions = LinkPermissions(this) {
+    link.onPermissionsChanged()
+    dashSetup.refresh()
+  }
   private val apkPusher = if (BuildConfig.SELF_UPDATE_ENABLED) AndroidApkPusher(this) { link.controller } else null
   private val navRequests = MutableSharedFlow<NavKey>(extraBufferCapacity = 1)
   private val repairHold =

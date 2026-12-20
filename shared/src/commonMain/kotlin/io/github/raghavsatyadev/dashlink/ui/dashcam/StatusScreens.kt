@@ -35,6 +35,9 @@ fun DashStatusOverlayScreen(
   onBack: () -> Unit,
   onRepair: () -> Unit,
   onSettings: () -> Unit,
+  showLauncherExit: Boolean = false,
+  onOpenDefaultLauncher: () -> Unit = {},
+  onOpenHomeSettings: () -> Unit = {},
 ) {
   DashScaffold(
     title = "Dashcam status",
@@ -88,6 +91,18 @@ fun DashStatusOverlayScreen(
       supportingContent = { Text("Role, theme, diagnostics") },
       modifier = Modifier.clickable(onClick = onSettings),
     )
+    if (showLauncherExit) {
+      ListItem(
+        headlineContent = { Text("Open phone home screen") },
+        supportingContent = { Text("Switch to your normal launcher now") },
+        modifier = Modifier.clickable(onClick = onOpenDefaultLauncher),
+      )
+      ListItem(
+        headlineContent = { Text("Change default home app") },
+        supportingContent = { Text("Open Android's home app picker") },
+        modifier = Modifier.clickable(onClick = onOpenHomeSettings),
+      )
+    }
   }
 }
 
@@ -111,7 +126,7 @@ private val previewStatus =
 
 @Preview
 @Composable
-private fun DashStatusLightPreview() = DashPreview(dark = false) { DashStatusOverlayScreen(previewStatus, {}, {}, {}, {}) }
+private fun DashStatusLightPreview() = DashPreview(dark = false) { DashStatusOverlayScreen(previewStatus, {}, {}, {}, {}, showLauncherExit = true) }
 
 @Preview
 @Composable

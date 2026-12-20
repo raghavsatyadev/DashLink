@@ -1,6 +1,7 @@
 package io.github.raghavsatyadev.dashlink.pairing
 
 import io.github.raghavsatyadev.dashlink.link.LinkState
+import io.github.raghavsatyadev.dashlink.link.PairingInvite
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.link.PeerRecord
 import io.github.raghavsatyadev.dashlink.link.PeerRole
@@ -150,7 +151,7 @@ class FakeLinkController(
   override fun startClient() {}
 
   override fun startClientPairing() {
-    val exp = 10 * 60 * 1000L
+    val exp = kotlin.time.Clock.System.now().toEpochMilliseconds() + PairingInvite.TTL_MS
     _client.value = ClientPairStatus.ShowingCode(SAMPLE_URI, exp)
     scope.launch {
       delay(4_000)

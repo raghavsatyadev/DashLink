@@ -8,11 +8,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +35,6 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
 import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.SasCode
-import io.github.raghavsatyadev.dashlink.ui.common.StepProgress
 
 /** Scans the Client's one-time QR (ZXing via CameraX, works offline), then runs the handshake. */
 @Composable
@@ -43,20 +44,23 @@ fun DashScanPairScreen(
   onScanned: (uri: String) -> Unit,
   onRetry: () -> Unit,
   onBack: () -> Unit,
+  cameraGranted: Boolean = true,
+  onAllowCamera: () -> Unit = {},
 ) {
   var pasted by remember { mutableStateOf("") }
+  var manual by remember { mutableStateOf(false) }
+  val showPaste = scanner == null || manual
   DashScaffold(
     title = "Pair with your phone",
     onBack = onBack,
     bottomBar = {
       when {
         status is DashPairStatus.Failed -> ActionBar("Scan again", onRetry, "Back", onBack)
-        status is DashPairStatus.Idle && scanner == null ->
-          ActionBar("Pair", { onScanned(pasted.trim()) }, primaryEnabled = pasted.startsWith("dashlink://"))
+        status is DashPairStatus.Idle && showPaste ->
+          ActionBar("Pair", { onScanned(pasted.trim()) }, primaryEnabled = pasted.trim().startsWith("dashlink://"))
       }
     },
   ) {
-    StepProgress(4, DASH_SETUP_STEPS)
     when (status) {
       DashPairStatus.Connecting -> {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
@@ -67,14 +71,28 @@ fun DashScanPairScreen(
       is DashPairStatus.Failed -> HeroText("Pairing didn't finish", status.reason)
       else -> {
         Text(
-          "On your everyday phone or PC, open DashLink › Add a dashcam and point this camera at the QR code.",
+          "On your everyday phone or PC, open DashLink, tap Show code (or Pair Dashcam), and point this camera at the QR code.",
           style = MaterialTheme.typography.bodyLarge,
         )
-        if (scanner != null) {
+        if (scanner != null && !cameraGranted) {
+          InfoCard(
+            "Camera permission needed",
+            "DashLink needs the camera to read the QR code on your other phone.",
+            icon = DashIcons.Videocam,
+          ) {
+            Button(onClick = onAllowCamera) { Text("Allow camera") }
+          }
+        } else if (scanner != null) {
           Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
             scanner(Modifier.matchParentSize(), onScanned)
           }
-        } else {
+        }
+        if (scanner != null) {
+          TextButton(onClick = { manual = !manual }) {
+            Text(if (manual) "Hide pairing link" else "Enter pairing link manually")
+          }
+        }
+        if (showPaste) {
           OutlinedTextField(
             pasted,
             { pasted = it },
@@ -97,6 +115,13 @@ private fun DashScanPairLightPreview() =
 @Composable
 private fun DashScanPairDarkPreview() =
   DashPreview(dark = true) { DashScanPairScreen(DashPairStatus.Connecting, null, {}, {}, {}) }
+
+@Preview
+@Composable
+private fun DashScanPairNoCameraPreview() =
+  DashPreview(dark = false) {
+    DashScanPairScreen(DashPairStatus.Idle, { _, _ -> }, {}, {}, {}, cameraGranted = false)
+  }
 
 @Preview
 @Composable

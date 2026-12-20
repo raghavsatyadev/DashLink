@@ -27,6 +27,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -34,8 +35,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -83,57 +86,112 @@ class ClientPairingListener(
   private var ttlJob: Job? = null
   private var failures = 0
   private val busy = Mutex()
+  private var listenPort = 0
+  private var sessionId = 0L
+
+  /** Serializes start/stop/rotate so cancelling and restarting can never interleave. */
+  private val lifecycle = Mutex()
 
   /** Starts listening and shows a fresh QR; any earlier attempt is dropped. */
-  suspend fun start(scope: CoroutineScope) {
-    stop()
-    _status.value = ClientPairStatus.Starting
-    failures = 0
-    try {
-      val srv =
-        embeddedServer(ServerCIO, port = 0, host = "0.0.0.0") {
-          install(ServerWebSockets) { maxFrameSize = 64 * 1024L }
-          routing { webSocket(PATH) { handle(this) } }
+  suspend fun start(scope: CoroutineScope) =
+    lifecycle.withLock {
+      stopLocked()
+      val sid = ++sessionId
+      _status.value = ClientPairStatus.Starting
+      failures = 0
+      try {
+        val srv =
+          embeddedServer(ServerCIO, port = 0, host = "0.0.0.0") {
+            install(ServerWebSockets) { maxFrameSize = 64 * 1024L }
+            routing { webSocket(PATH) { handle(this, sid) } }
+          }
+        srv.startSuspend(wait = false)
+        server = srv
+        val port = srv.engine.resolvedConnectors().first().port
+        listenPort = port
+        val lan = lanAddresses().map { "$it:$port" }
+        if (lan.isEmpty()) {
+          stopServer()
+          _status.value = ClientPairStatus.Failed("Connect this device to Wi-Fi or turn on its hotspot, then try again.")
+          return@withLock
         }
-      srv.startSuspend(wait = false)
-      server = srv
-      val port = srv.engine.resolvedConnectors().first().port
-      val lan = lanAddresses().map { "$it:$port" }
+        val inv = PairingInvite.create(PairingInvite.Kind.Pair, identity, lan, clock())
+        invite = inv
+        _status.value = ClientPairStatus.ShowingCode(inv.toUri(), inv.expiresAtMs)
+        ttlJob = scope.launch { runTtl() }
+      } catch (t: Throwable) {
+        if (t is CancellationException) throw t
+        stopServer()
+        _status.value = ClientPairStatus.Failed("Couldn't start pairing. Check the Wi-Fi connection and try again.")
+      }
+    }
+
+  /**
+   * Keeps the on-screen code alive: when its 10 minutes pass while the QR is just showing, a fresh
+   * invite (new PSK, nonce and expiry) replaces it on the same server. A live handshake or SAS check
+   * is never cut off; it ends on its own timeouts, after which an expired code is rotated too.
+   */
+  private suspend fun runTtl() {
+    while (true) {
+      val inv = invite ?: return
+      delay((inv.expiresAtMs - clock()).coerceAtLeast(0))
+      val s = _status.first { it !is ClientPairStatus.Handshaking && it !is ClientPairStatus.ConfirmSas }
+      if (s !is ClientPairStatus.ShowingCode) return
+      if (busy.isLocked) {
+        delay(RETRY_MS)
+        continue
+      }
+      if (!rotate(inv)) return
+    }
+  }
+
+  /** Swaps [old] for a fresh invite. False when pairing ended or can't continue. */
+  private suspend fun rotate(old: PairingInvite): Boolean =
+    lifecycle.withLock {
+      val current = invite
+      if (current == null) return@withLock false
+      if (current !== old || _status.value !is ClientPairStatus.ShowingCode) return@withLock true
+      // The network may have changed since the first code: read the addresses again.
+      val lan = lanAddresses().map { "$it:$listenPort" }
       if (lan.isEmpty()) {
         stopServer()
         _status.value = ClientPairStatus.Failed("Connect this device to Wi-Fi or turn on its hotspot, then try again.")
-        return
+        return@withLock false
       }
-      val inv = PairingInvite.create(PairingInvite.Kind.Pair, identity, lan, clock())
-      invite = inv
-      _status.value = ClientPairStatus.ShowingCode(inv.toUri(), inv.expiresAtMs)
-      ttlJob =
-        scope.launch {
-          delay((inv.expiresAtMs - clock()).coerceAtLeast(0))
-          if (_status.value !is ClientPairStatus.Done) {
-            confirm?.complete(false)
-            stopServer()
-            _status.value = ClientPairStatus.Expired
-          }
-        }
-    } catch (t: Throwable) {
-      stopServer()
-      _status.value = 
-        ClientPairStatus.Failed("Couldn't start pairing. Check the Wi-Fi connection and try again.")
+      val fresh = PairingInvite.create(PairingInvite.Kind.Pair, identity, lan, clock())
+      invite = fresh
+      failures = 0
+      _status.value = ClientPairStatus.ShowingCode(fresh.toUri(), fresh.expiresAtMs)
+      true
     }
-  }
 
   /** The user's answer to "do both codes match?". */
   fun confirmSas(accepted: Boolean) {
     confirm?.complete(accepted)
   }
 
-  suspend fun stop() {
+  suspend fun stop() = lifecycle.withLock { stopLocked() }
+
+  private suspend fun stopLocked() {
+    sessionId++
     confirm?.complete(false)
     ttlJob?.cancel()
     ttlJob = null
     stopServer()
     _status.value = ClientPairStatus.Idle
+  }
+
+  private suspend fun finishSession(sid: Long, next: ClientPairStatus) {
+    val oldServer =
+      lifecycle.withLock {
+        if (sessionId != sid) return
+        ttlJob?.cancel()
+        ttlJob = null
+        invite = null
+        _status.value = next
+        server.also { server = null }
+      }
+    oldServer?.let { runCatching { it.stopSuspend(200, 1_000) } }
   }
 
   private suspend fun stopServer() {
@@ -142,11 +200,11 @@ class ClientPairingListener(
     server = null
   }
 
-  private suspend fun handle(ws: DefaultWebSocketSession) {
+  private suspend fun handle(ws: DefaultWebSocketSession, sid: Long) {
     val inv = invite ?: return
-    if (!busy.tryLock()) return
+    if (sessionId != sid || !busy.tryLock()) return
     try {
-      if (clock() > inv.expiresAtMs) return
+      if (sessionId != sid || clock() > inv.expiresAtMs) return
       _status.value = ClientPairStatus.Handshaking
       val hs = NoiseHandshake(NoisePattern.KXpsk2, true, identity.dh, null, inv.psk, inv.prologue())
       ws.send(Frame.Binary(true, hs.writeMessage(ByteArray(0))))
@@ -160,12 +218,13 @@ class ClientPairingListener(
       val waiter = CompletableDeferred<Boolean>()
       confirm = waiter
       val name = hello.name.ifBlank { "Dashcam" }.take(64)
+      if (sessionId != sid) return
       _status.value = ClientPairStatus.ConfirmSas(result.sas, name)
       val accepted = withTimeoutOrNull(CONFIRM_TIMEOUT_MS) { waiter.await() } ?: false
-      channel.send(PairConfirm(accepted).toCbor())
+      runCatching { channel.send(PairConfirm(accepted).toCbor()) }
+      if (sessionId != sid) return
       if (!accepted) {
-        _status.value = ClientPairStatus.Failed("Pairing cancelled. Nothing was saved on either device.")
-        stopServer()
+        finishSession(sid, ClientPairStatus.Failed("Pairing cancelled. Nothing was saved on either device."))
         return
       }
       val record =
@@ -183,18 +242,18 @@ class ClientPairingListener(
       peers.upsert(record)
       // The Dashcam acknowledges once it has stored us; a lost ack still leaves a usable pairing.
       withTimeoutOrNull(ACK_TIMEOUT_MS) { runCatching { channel.receive() } }
-      _status.value = ClientPairStatus.Done(record)
-      stopServer()
+      finishSession(sid, ClientPairStatus.Done(record))
     } catch (t: Throwable) {
+      if (sessionId != sid) return
       if (_status.value is ClientPairStatus.Handshaking && invite != null && ++failures < MAX_FAILURES) {
         // A stray or wrong-PSK connection: keep the same QR on screen for the real dashcam.
-        _status.value = ClientPairStatus.ShowingCode(inv.toUri(), inv.expiresAtMs)
+        val live = invite ?: inv
+        _status.value = ClientPairStatus.ShowingCode(live.toUri(), live.expiresAtMs)
       } else if (_status.value !is ClientPairStatus.Done && _status.value !is ClientPairStatus.Expired) {
-        _status.value = ClientPairStatus.Failed("Pairing failed. Show a new code and try again.")
-        stopServer()
+        finishSession(sid, ClientPairStatus.Failed("Pairing failed. Show a new code and try again."))
       }
     } finally {
-      confirm = null
+      if (sessionId == sid) confirm = null
       busy.unlock()
     }
   }
@@ -205,6 +264,7 @@ class ClientPairingListener(
     private const val CONFIRM_TIMEOUT_MS = 180_000L
     private const val ACK_TIMEOUT_MS = 5_000L
     private const val MAX_FAILURES = 5
+    private const val RETRY_MS = 200L
   }
 }
 

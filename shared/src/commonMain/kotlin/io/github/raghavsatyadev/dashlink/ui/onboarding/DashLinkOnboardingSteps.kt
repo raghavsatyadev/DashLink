@@ -97,7 +97,7 @@ private fun dashcamPermissionsStep(
         else OnboardingSetupStatus.Pending,
       required = perm.required,
       icon = icon,
-      onAction = actions.onRequestPermissions,
+      onAction = { actions.onRequestPermission(perm) },
     )
   return OnboardingStep.SetupStep(
     id = STEP_DASH_PERMS,
@@ -119,6 +119,7 @@ private fun dashcamKeepRunningStep(
   actions: DashLinkOnboardingActions,
 ): OnboardingStep.SetupStep {
   val vendor = state.deviceVendor.ifBlank { "Android" }
+  val pickHome = state.homeLauncherEnabled && !state.isDefaultHome
   return OnboardingStep.SetupStep(
     id = STEP_DASH_KEEP,
     title = "Keep it recording",
@@ -139,13 +140,17 @@ private fun dashcamKeepRunningStep(
         OnboardingSetupItem(
           id = "dash_home_mode",
           title = "Open by itself after a restart",
-          subtitle = "Makes DashLink the home screen. Best for a phone that only lives in the car.",
-          actionLabel = "Turn on",
+          subtitle =
+            if (pickHome) "Enabled — pick DashLink in Android's Home app list to finish."
+            else
+              "Makes DashLink the home screen. Best for a phone that only lives in the car. " +
+                "You can jump back to your normal home screen anytime from Dashcam Home or Settings.",
+          actionLabel = if (pickHome) "Choose home app" else "Turn on",
           status =
-            if (state.homeLauncherEnabled) OnboardingSetupStatus.Completed
+            if (state.isDefaultHome) OnboardingSetupStatus.Completed
             else OnboardingSetupStatus.Pending,
           icon = DashIcons.Shield,
-          onAction = { actions.onToggleHomeMode(!state.homeLauncherEnabled) },
+          onAction = { actions.onToggleHomeMode(if (pickHome) true else !state.homeLauncherEnabled) },
         ),
       ),
   )

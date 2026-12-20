@@ -44,10 +44,16 @@ interface DashSetupController {
   /** Whether DashLink's HOME launcher alias is enabled. */
   val homeLauncherEnabled: StateFlow<Boolean>
 
+  /** True only while DashLink is actually the system's current default HOME app. */
+  val isDefaultHome: StateFlow<Boolean>
+
   /** A screen lock is set: after a reboot the phone must be unlocked once before recording. */
   val deviceSecure: Boolean
 
   fun requestPermissions()
+
+  /** Asks for just [permission]; opens App Info when it was denied for good so Allow never silently fails. */
+  fun requestPermission(permission: DashPermission) = requestPermissions()
 
   /** Opens the system 1-tap dialog (or battery settings) to disable battery optimization. */
   fun requestBatteryUnrestricted()
@@ -59,6 +65,12 @@ interface DashSetupController {
 
   /** Enables/disables the HOME alias; enabling also opens the system default-home picker. */
   fun setHomeLauncherEnabled(enabled: Boolean)
+
+  /** Jumps straight to the phone's normal launcher without changing the default home app. */
+  fun openDefaultLauncher() = Unit
+
+  /** Opens Android's default home app picker. */
+  fun openHomeSettings() = Unit
 
   /** Blackout: near-zero brightness + keep the screen on while [on]; restores both when off. */
   fun setBlackoutWindow(on: Boolean)
@@ -89,9 +101,13 @@ class FakeDashSetupController : DashSetupController {
   override val batteryUnrestricted: StateFlow<Boolean> = _battery.asStateFlow()
   private val _home = MutableStateFlow(false)
   override val homeLauncherEnabled: StateFlow<Boolean> = _home.asStateFlow()
+  private val _isDefaultHome = MutableStateFlow(false)
+  override val isDefaultHome: StateFlow<Boolean> = _isDefaultHome.asStateFlow()
   override val deviceSecure: Boolean = false
 
   override fun requestPermissions() = Unit
+
+  override fun requestPermission(permission: DashPermission) = Unit
 
   override fun requestBatteryUnrestricted() {
     _battery.value = true
@@ -103,7 +119,12 @@ class FakeDashSetupController : DashSetupController {
 
   override fun setHomeLauncherEnabled(enabled: Boolean) {
     _home.value = enabled
+    _isDefaultHome.value = enabled
   }
+
+  override fun openDefaultLauncher() = Unit
+
+  override fun openHomeSettings() = Unit
 
   override fun setBlackoutWindow(on: Boolean) = Unit
 }

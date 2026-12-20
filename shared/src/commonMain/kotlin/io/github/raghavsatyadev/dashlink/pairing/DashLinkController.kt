@@ -74,6 +74,9 @@ class DashLinkController(
   /** The Dashcam's own `host:port` list for `/v1/hs`; set by the server once it is listening. */
   var dashcamLan: () -> List<String> = { emptyList() }
 
+  /** Starts the Dashcam server/mDNS/BLE if needed; set by the platform so `PairHello.lan` is filled during onboarding. */
+  var ensureDashcamReady: (suspend () -> Unit)? = null
+
   private val clientLink by lazy { ClientLink(identity, peerStore, clock, deviceName) }
   private val manager by lazy { ClientLinkManager(clientLink, peerStore, discovery, caps, ble, hotspot) }
   private val listener by lazy { ClientPairingListener(identity, peerStore, clock, deviceName, ::localLanAddresses) }
@@ -128,7 +131,13 @@ class DashLinkController(
             .getOrNull()
       }
     }
-    clientJobs += scope.launch { listener.status.collect { _client.value = it } }
+    clientJobs += scope.launch {
+      listener.status.collect {
+        _client.value = it
+        // Only now has the Client been stored and the Dashcam acknowledged, so the dial can succeed.
+        if (it is ClientPairStatus.Done) manager.reconnectNow()
+      }
+    }
   }
 
   /** Stops Client reconnect, discovery, and pairing listener when switching to Dashcam role. */
@@ -152,7 +161,6 @@ class DashLinkController(
 
   override fun confirmSas(accepted: Boolean) {
     listener.confirmSas(accepted)
-    if (accepted) manager.reconnectNow()
   }
 
   override fun cancelClientPairing() {
@@ -182,6 +190,12 @@ class DashLinkController(
     dashPairJob = scope.launch {
       try {
         val invite = PairingInvite.parse(uri.trim(), clock())
+        // A failed server start must not block pairing; the Dashcam just advertises no LAN address.
+        try {
+          ensureDashcamReady?.invoke()
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Throwable) {}
         val client =
           dashcamPairing.pair(invite, onSas = { sas, name ->
             _dash.value = DashPairStatus.ConfirmSas(sas, name)

@@ -23,6 +23,7 @@ class DashLinkOnboardingFlow(initialState: DashLinkOnboardingState) : ViewModel(
     DashLinkOnboardingActions(
       onTheme = { latestActions.onTheme(it) },
       onRequestPermissions = { latestActions.onRequestPermissions() },
+      onRequestPermission = { latestActions.onRequestPermission(it) },
       onRequestBatteryUnrestricted = { latestActions.onRequestBatteryUnrestricted() },
       onToggleHomeMode = { latestActions.onToggleHomeMode(it) },
       onOpenDashScanner = { latestActions.onOpenDashScanner() },

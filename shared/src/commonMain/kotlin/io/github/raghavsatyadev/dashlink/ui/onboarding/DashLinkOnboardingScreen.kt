@@ -26,6 +26,7 @@ data class DashLinkOnboardingState(
   val permissions: Map<DashPermission, Boolean> = emptyMap(),
   val batteryUnrestricted: Boolean = false,
   val homeLauncherEnabled: Boolean = false,
+  val isDefaultHome: Boolean = false,
   val hasPairedDashcam: Boolean = false,
   val hasPairedClient: Boolean = false,
   val dashPairStatus: DashPairStatus = DashPairStatus.Idle,
@@ -37,6 +38,7 @@ data class DashLinkOnboardingState(
 data class DashLinkOnboardingActions(
   val onTheme: (AppThemeMode) -> Unit = {},
   val onRequestPermissions: () -> Unit = {},
+  val onRequestPermission: (DashPermission) -> Unit = {},
   val onRequestBatteryUnrestricted: () -> Unit = {},
   val onToggleHomeMode: (Boolean) -> Unit = {},
   val onOpenDashScanner: () -> Unit = {},

@@ -56,15 +56,16 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
   entry<ShowPairQr> {
     val status by env.link.clientPairing.collectAsState()
     LaunchedEffect(Unit) {
-      env.requestLinkPermissions()
+      // No permission popup here: it would cover the QR (Nearby has its own onboarding card).
       val cur = env.link.clientPairing.value
-      val needsStart = cur is ClientPairStatus.Idle || cur is ClientPairStatus.Expired || cur is ClientPairStatus.Failed
+      // Anything but a live code (Done, ConfirmSas, Failed, ...) is left over: start a clean session.
+      val needsStart = cur !is ClientPairStatus.ShowingCode && cur !is ClientPairStatus.Starting
       if (needsStart) env.link.startClientPairing()
       // Ignore a stale ConfirmSas/Done left from an earlier attempt until this run has begun.
       var fresh = !needsStart
       env.link.clientPairing.collect { s ->
         when (s) {
-          ClientPairStatus.Starting, is ClientPairStatus.ShowingCode, ClientPairStatus.Handshaking -> fresh = true
+          ClientPairStatus.Starting, is ClientPairStatus.ShowingCode -> fresh = true
           is ClientPairStatus.ConfirmSas -> if (fresh && nav.current is ShowPairQr) nav.open(PairConfirmCode(s.sas))
           is ClientPairStatus.Done ->
             if (fresh && nav.current is ShowPairQr) {
@@ -91,6 +92,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
     ShowPairQrScreen(
       status,
       onRetry = env.link::startClientPairing,
+      onRefresh = env.link::startClientPairing,
       onBack = {
         env.link.cancelClientPairing()
         nav.back()
@@ -116,7 +118,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
       },
       onBack = {
         env.link.confirmSas(false)
-        nav.back()
+        backToQr(nav)
       },
     )
   }
