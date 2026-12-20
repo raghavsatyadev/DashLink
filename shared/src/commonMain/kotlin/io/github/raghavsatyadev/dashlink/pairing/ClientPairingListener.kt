@@ -27,6 +27,7 @@ import io.ktor.server.websocket.webSocket
 import io.ktor.websocket.DefaultWebSocketSession
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readBytes
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -81,13 +82,13 @@ class ClientPairingListener(
   val status: StateFlow<ClientPairStatus> = _status.asStateFlow()
 
   private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
-  private var invite: PairingInvite? = null
+  @Volatile private var invite: PairingInvite? = null
   private var confirm: CompletableDeferred<Boolean>? = null
   private var ttlJob: Job? = null
   private var failures = 0
   private val busy = Mutex()
   private var listenPort = 0
-  private var sessionId = 0L
+  @Volatile private var sessionId = 0L
 
   /** Serializes start/stop/rotate so cancelling and restarting can never interleave. */
   private val lifecycle = Mutex()
@@ -244,6 +245,7 @@ class ClientPairingListener(
       withTimeoutOrNull(ACK_TIMEOUT_MS) { runCatching { channel.receive() } }
       finishSession(sid, ClientPairStatus.Done(record))
     } catch (t: Throwable) {
+      if (t is CancellationException) throw t
       if (sessionId != sid) return
       if (_status.value is ClientPairStatus.Handshaking && invite != null && ++failures < MAX_FAILURES) {
         // A stray or wrong-PSK connection: keep the same QR on screen for the real dashcam.

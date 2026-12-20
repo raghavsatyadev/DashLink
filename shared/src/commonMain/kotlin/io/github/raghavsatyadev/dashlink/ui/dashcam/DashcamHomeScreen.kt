@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
@@ -191,7 +192,7 @@ fun DashcamHomeScreen(
       ) {
         Icon(DashIcons.Home, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text("Open phone home", maxLines = 1, softWrap = false)
+        Text("Open phone home", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
       }
     }
   }

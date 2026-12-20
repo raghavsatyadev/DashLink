@@ -105,8 +105,7 @@ class CarAutomation(
   suspend fun requestParked(park: Boolean): Boolean {
     if (park) {
       if (telemetry().speedMps >= DRIVING_SPEED_MPS) return false
-      manualPark = true
-      setParked(true, "requested from the Companion")
+      setParked(true, "requested from the Companion", manual = true)
     } else {
       powerLostAtMs = 0L
       btLostAtMs = 0L
@@ -136,9 +135,9 @@ class CarAutomation(
     }
   }
 
-  private suspend fun setParked(next: Boolean, reason: String) =
+  private suspend fun setParked(next: Boolean, reason: String, manual: Boolean = false) =
     switchLock.withLock {
-      if (!next) manualPark = false
+      if (!next) manualPark = false else if (manual) manualPark = true
       if (parked == next) return@withLock
       parked = next
       Log.i(TAG, "parked=$next ($reason)")

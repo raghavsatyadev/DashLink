@@ -2,6 +2,8 @@ package io.github.raghavsatyadev.dashlink.ui.settings
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
@@ -104,8 +106,14 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
           )
         },
         trailingContent = {
-          Switch(checked = state.homeLauncherEnabled, onCheckedChange = actions.onToggleHomeLauncher)
+          Switch(checked = state.homeLauncherEnabled, onCheckedChange = null)
         },
+        modifier =
+          Modifier.toggleable(
+            value = state.homeLauncherEnabled,
+            role = Role.Switch,
+            onValueChange = actions.onToggleHomeLauncher,
+          ),
       )
       ListItem(
         headlineContent = { Text("Open phone home screen") },
