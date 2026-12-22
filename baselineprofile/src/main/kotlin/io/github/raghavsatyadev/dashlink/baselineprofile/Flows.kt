@@ -17,8 +17,9 @@ private const val IDLE_MS = 2_000L
 fun MacrobenchmarkScope.startInSampleMode() {
   pressHome()
   startAndWait()
-  // Only a fresh install shows the guide and, shortly after it, the logs prompt.
-  if (tapIfShown(By.text("Skip"), 3_000)) tapIfShown(By.text("Not now"), 4_000)
+  // The guide shows on the first launch, the logs prompt on the one after it.
+  tapIfShown(By.text("Skip"), 4_000)
+  tapIfShown(By.text("Not now"), 4_000)
   tapIfShown(By.text("Explore with sample dashcams"), 4_000)
   check(device.wait(Until.hasObject(By.text("Open Live View")), 8_000)) {
     "The sample dashcams never appeared on Home"
