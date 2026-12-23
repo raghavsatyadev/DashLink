@@ -25,9 +25,9 @@
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "tap_text", "target": "Pair Dashcam"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "wait_for_ui_text", "value": "Scan this with the dashcam phone"}
+    - {"action": "wait_for_ui_text", "value": "Pairing code"}
     - {"action": "wait_for_ui_text", "value": "Pairing QR code"}
-    - {"action": "assert_ui_text", "value": "Works once and expires in 10 minutes"}
+    - {"action": "assert_ui_text", "value": "On the dashcam phone, choose Scan code"}
     - {"action": "swipe_up"}
     - {"action": "assert_ui_text", "value": "Have an invite? Paste it here"}
     - {"action": "press_back"}
@@ -79,14 +79,13 @@
     - {"action": "tap_text", "target": "Pair device"}
     - {"action": "wait", "value": "3"}
     - {"action": "wait_for_ui_text", "value": "Pair with your phone"}
-    - {"action": "assert_ui_text", "value": "Step 5 of"}
-    - {"action": "assert_ui_text", "value": "point this camera at the QR code"}
+    - {"action": "assert_ui_text", "value": "On your everyday phone or PC, open DashLink"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
     - {"action": "assert_ui_text", "value": "Unpaired"}
   visual_expectations:
-    - "Scanner screen shows step progress, instructions and a square live camera preview"
+    - "Scanner screen shows instructions and a square live camera preview"
     - "Back returns to Dashcam Home"
   forbidden_visuals:
     - "Blank white or black screen after launch"
