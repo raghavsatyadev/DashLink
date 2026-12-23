@@ -13,8 +13,8 @@ minSdk = "29"
 compileSdk = "37"
 buildTools = "37.0.0"
 
-versionCode = "5"
-versionName = "0.1.4"
+versionCode = "6"
+versionName = "0.1.5"
 # Desktop installers (MSI) need MAJOR > 0.
 desktopPackageVersion = "1.0.0"
 
