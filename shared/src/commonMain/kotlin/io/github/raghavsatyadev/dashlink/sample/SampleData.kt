@@ -14,6 +14,13 @@ enum class LinkTransport(val label: String) {
   Offline("Offline"),
 }
 
+/** Connection status for a paired dashcam, independent of transport. */
+enum class DashcamLinkState(val label: String) {
+  Connected("Connected"),
+  Connecting("Connecting…"),
+  Offline("Offline"),
+}
+
 enum class RecordingState(val label: String) {
   Recording("Recording"),
   Parked("Parked · motion watch"),
@@ -25,18 +32,21 @@ data class Dashcam(
   val id: String,
   val name: String,
   val model: String,
-  val state: RecordingState,
+  val state: RecordingState?,
   val transport: LinkTransport,
-  val batteryPercent: Int,
-  val temperatureC: Int,
-  val storageUsedGb: Float,
-  val storageTotalGb: Float,
+  val batteryPercent: Int?,
+  val temperatureC: Int?,
+  val storageUsedGb: Float?,
+  val storageTotalGb: Float?,
   val lenses: List<CameraLens>,
-  val lastSeen: String,
+  val lastSeen: String?,
+  val link: DashcamLinkState = if (transport == LinkTransport.Offline) DashcamLinkState.Offline else DashcamLinkState.Connected,
   /** In parking mode; null when it isn't recording or can't be parked remotely (hides the control). */
   val parked: Boolean? = null,
   /** What the Dashcam says it is doing, e.g. "Parked · motion watch". */
   val stateLabel: String = "",
+  /** Stable clip folder name, used to disambiguate tabs when two dashcams share a display name. */
+  val folderName: String = name,
 )
 
 enum class ClipKind(val label: String) {
@@ -96,9 +106,28 @@ object SampleData {
         storageTotalGb = 32f,
         lenses = listOf(CameraLens.Front),
         lastSeen = "4 min ago",
+        link = DashcamLinkState.Connected,
         parked = true,
         stateLabel = "Parked · motion watch",
       ),
+    )
+
+  val offlineDashcam: Dashcam =
+    Dashcam(
+      id = "dc-offline",
+      name = "Trunk cam",
+      model = "Paired dashcam",
+      state = null,
+      transport = LinkTransport.Offline,
+      batteryPercent = null,
+      temperatureC = null,
+      storageUsedGb = null,
+      storageTotalGb = null,
+      lenses = listOf(CameraLens.Front),
+      lastSeen = null,
+      link = DashcamLinkState.Offline,
+      parked = null,
+      stateLabel = "",
     )
 
   val clips: List<Clip> =

@@ -65,24 +65,32 @@ fun MotionZoneEditorScreen(
   onSensitivity: (MotionSensitivity) -> Unit,
   onSave: () -> Unit,
   onBack: () -> Unit,
+  editable: Boolean = true,
 ) {
   DashScaffold(
     title = "Motion zones",
     onBack = onBack,
-    bottomBar = { ActionBar("Save zones", onSave) },
+    bottomBar = { if (editable) ActionBar("Save zones", onSave) },
   ) {
     Text("Tap cells to watch. Leave out trees and busy roads to avoid false alarms.", style = MaterialTheme.typography.bodyLarge)
+    if (!editable) {
+      Text("Offline — connect to change settings.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    }
     if (error != null) Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
     VideoPlaceholder("Parked view") {
       val fill = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
       val grid = MaterialTheme.colorScheme.outline
       val tap =
-        Modifier.pointerInput(Unit) {
-          detectTapGestures { o ->
-            val col = (o.x / size.width * GRID).toInt().coerceIn(0, GRID - 1)
-            val row = (o.y / size.height * GRID).toInt().coerceIn(0, GRID - 1)
-            onToggle(row * GRID + col)
+        if (editable) {
+          Modifier.pointerInput(Unit) {
+            detectTapGestures { o ->
+              val col = (o.x / size.width * GRID).toInt().coerceIn(0, GRID - 1)
+              val row = (o.y / size.height * GRID).toInt().coerceIn(0, GRID - 1)
+              onToggle(row * GRID + col)
+            }
           }
+        } else {
+          Modifier
         }
       Canvas(Modifier.matchParentSize().then(tap)) {
         val cw = size.width / GRID
@@ -95,12 +103,14 @@ fun MotionZoneEditorScreen(
       }
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      (0 until GRID * GRID).forEach { i -> FilterChip(selected = i in zones, onClick = { onToggle(i) }, label = { Text("${i + 1}") }) }
+      (0 until GRID * GRID).forEach { i ->
+        FilterChip(selected = i in zones, enabled = editable, onClick = { if (editable) onToggle(i) }, label = { Text("${i + 1}") })
+      }
     }
     Text("Sensitivity", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       MotionSensitivity.entries.forEach { s ->
-        FilterChip(selected = s == sensitivity, onClick = { onSensitivity(s) }, label = { Text(s.label) })
+        FilterChip(selected = s == sensitivity, enabled = editable, onClick = { if (editable) onSensitivity(s) }, label = { Text(s.label) })
       }
     }
     Text(
@@ -133,7 +143,7 @@ private fun MotionZoneDarkPreview() =
 fun RemoteSettingsScreen(
   dashcamName: String,
   section: SettingsSection,
-  rows: List<RemoteRow>,
+  rows: List<RemoteRow>?,
   error: String?,
   onSection: (SettingsSection) -> Unit,
   onEdit: (key: String, value: String) -> Unit,
@@ -141,6 +151,7 @@ fun RemoteSettingsScreen(
   onMotionZones: () -> Unit = {},
   onPairedDevices: () -> Unit = {},
   onBack: () -> Unit,
+  editable: Boolean = true,
 ) {
   val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
   DashScaffold(title = "Dashcam settings", subtitle = dashcamName, onBack = onBack) {
@@ -153,6 +164,20 @@ fun RemoteSettingsScreen(
           selected = s == section,
           onClick = { onSection(s) },
           label = { Text(s.label, maxLines = 1, softWrap = false) },
+        )
+      }
+    }
+    if (!editable) {
+      Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Text(
+          "Connect to change settings.",
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          style = MaterialTheme.typography.bodySmall,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
       }
     }
@@ -171,11 +196,22 @@ fun RemoteSettingsScreen(
       }
     }
     InstrumentSectionLabel(section.label)
-    InstrumentCard {
-      rows.forEachIndexed { index, row ->
-        RemoteRowItem(row, onEdit)
-        if (index < rows.lastIndex) {
-          HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+    if (rows == null) {
+      InstrumentCard {
+        Text(
+          "Connect to $dashcamName to view and change its settings.",
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          modifier = Modifier.padding(16.dp),
+        )
+      }
+    } else {
+      InstrumentCard {
+        rows.forEachIndexed { index, row ->
+          RemoteRowItem(row, onEdit = onEdit, enabled = editable)
+          if (index < rows.lastIndex) {
+            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+          }
         }
       }
     }

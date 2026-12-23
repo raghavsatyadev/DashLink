@@ -36,6 +36,8 @@ data class SettingsState(
   val syncConfig: SyncConfig = SyncConfig(),
   val syncState: SyncState = SyncState(),
   val canPushApkUpdate: Boolean = false,
+  val apkPushTargetName: String? = null,
+  val apkPushTargetOnline: Boolean = false,
   val apkPushState: ApkPushState = ApkPushState(),
   val homeLauncherEnabled: Boolean = false,
   val isDefaultHome: Boolean = false,
@@ -140,16 +142,22 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
         onSyncNow = actions.onSyncNow,
       )
       if (state.canPushApkUpdate) {
+        val targetName = state.apkPushTargetName ?: "Dashcam"
+        val pushEnabled = !state.apkPushState.busy && state.apkPushTargetOnline
         SectionHeader("Dashcam updates")
         ListItem(
-          headlineContent = { Text("Push APK update to Dashcam") },
+          headlineContent = { Text("Send update to $targetName") },
           supportingContent = {
             Text(
               state.apkPushState.message
-                ?: "Send a signed DashLink APK over Wi-Fi for silent installation on your Dashcam"
+                ?: if (state.apkPushTargetOnline) {
+                  "Send a signed DashLink APK over Wi-Fi for silent installation on $targetName"
+                } else {
+                  "Connect to $targetName to send an update"
+                }
             )
           },
-          modifier = Modifier.clickable(enabled = !state.apkPushState.busy, onClick = actions.onPushApkUpdate),
+          modifier = Modifier.clickable(enabled = pushEnabled, onClick = actions.onPushApkUpdate),
         )
       }
     }

@@ -6,6 +6,7 @@ import io.github.raghavsatyadev.dashlink.link.DeleteSegmentsPayload
 import io.github.raghavsatyadev.dashlink.link.FactoryResetPayload
 import io.github.raghavsatyadev.dashlink.link.HotspotResult
 import io.github.raghavsatyadev.dashlink.link.LinkException
+import io.github.raghavsatyadev.dashlink.link.ListSegmentsPayload
 import io.github.raghavsatyadev.dashlink.link.ListSegmentsResult
 import io.github.raghavsatyadev.dashlink.link.LockEventPayload
 import io.github.raghavsatyadev.dashlink.link.PeerRecord
@@ -27,8 +28,8 @@ class DashcamCommands(
   private val dashcam: () -> DashcamController,
   /** Starts a LocalOnlyHotspot for a Client that can't reach us otherwise; null when unsupported. */
   private val hotspot: (suspend (RequestHotspotPayload) -> HotspotResult)?,
-  /** Forgets every paired Client (keeps recordings). */
-  private val wipePairings: () -> Unit,
+  /** Forgets every paired Client (keeps recordings). Receives the calling peer's id. */
+  private val wipePairings: (callerPeerId: String) -> Unit,
   /** Triggers a live buffered pre+post event clip when the dashcam is actively recording. */
   private val triggerLiveEvent: () -> Boolean = { false },
   /** Parks or resumes the running session; throws [LinkException] when it can't. */
@@ -40,7 +41,11 @@ class DashcamCommands(
 ) : DashcamCommandHandler {
   override suspend fun handle(peer: PeerRecord, type: CommandType, payload: ByteArray): ByteArray =
     when (type) {
-      CommandType.ListSegments -> ListSegmentsResult(segments.list()).toCbor()
+      CommandType.ListSegments -> {
+        val req = if (payload.isEmpty()) null else runCatching { payload.fromCbor<ListSegmentsPayload>() }.getOrNull()
+        val list = if (req != null) segments.list(limit = req.limit, offset = req.offset) else segments.list()
+        ListSegmentsResult(list).toCbor()
+      }
       CommandType.LockEvent -> {
         val reqId = payload.fromCbor<LockEventPayload>().segmentId
         if (reqId == null && triggerLiveEvent()) {
@@ -70,7 +75,7 @@ class DashcamCommands(
       }
       CommandType.FactoryReset -> {
         if (payload.fromCbor<FactoryResetPayload>().confirm != "FACTORY-RESET") throw LinkException("Not confirmed")
-        wipePairings()
+        wipePairings(peer.id)
         ByteArray(0)
       }
       // Preview is started/stopped by the socket that asked (see DashcamLinkServer).

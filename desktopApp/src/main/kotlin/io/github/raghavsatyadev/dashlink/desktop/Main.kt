@@ -129,7 +129,7 @@ fun main() {
               onFirstContent = { StartupLog.firstContentDrawn() },
               wrapTheme = false,
               link = link,
-              offload = offload,
+              offloadHub = offload,
               exporter = exporter,
               sync = sync,
               apkPush = apkPush,

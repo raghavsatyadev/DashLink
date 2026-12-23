@@ -50,12 +50,18 @@ import io.ktor.websocket.close
 import java.io.RandomAccessFile
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
 
@@ -81,6 +87,9 @@ class DashcamLinkServer(
   private val app = context.applicationContext
   private var server: EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? = null
   private var announce: Job? = null
+  private var retryJob: Job? = null
+  /** Serializes bind and stop, so a bind that finishes during [stop] can't leave a server behind. */
+  private val lifecycle = Mutex()
   private val endpoint = MutableStateFlow<LanEndpoint?>(null)
   private val budget = RequestBudget()
   private val sockets = HashMap<String, LinkPeer>()
@@ -96,27 +105,64 @@ class DashcamLinkServer(
     synchronized(sockets) { sockets.remove(peerId) }?.let { p -> scope.launch { p.channel.close() } }
   }
 
-  suspend fun start(scope: CoroutineScope) {
-    if (server != null) return
-    val srv = bind(PREFERRED_PORT) ?: bind(0) ?: return
+  /** Starts the LAN server. Returns true if bound immediately; otherwise retries in [scope] until [stop]. */
+  suspend fun start(scope: CoroutineScope): Boolean = lifecycle.withLock {
+    if (tryBindAndAnnounce(scope)) return true
+    if (retryJob?.isActive != true) {
+      retryJob =
+        scope.launch {
+          var waitMs = BIND_RETRY_INITIAL_MS
+          while (server == null) {
+            delay(waitMs)
+            if (lifecycle.withLock { tryBindAndAnnounce(scope) }) break
+            waitMs = (waitMs * 2).coerceAtMost(BIND_RETRY_MAX_MS)
+          }
+        }
+    }
+    return false
+  }
+
+  private suspend fun tryBindAndAnnounce(scope: CoroutineScope): Boolean {
+    if (server != null) return true
+    val srv = bind(PREFERRED_PORT) ?: bind(0) ?: return false
     server = srv
     val port = srv.engine.resolvedConnectors().first().port
     endpoint.value = LanEndpoint("0.0.0.0", port)
-    val nsd = app.getSystemService(NsdManager::class.java) ?: return
-    announce =
-      NsdAnnouncer(nsd, SERVICE_TYPE, instanceName, endpoint, mapOf("id" to MdnsTag.of(deviceIdHex)), LocalNetworkAccess(app))
-        .start(scope)
+    val nsd = app.getSystemService(NsdManager::class.java)
+    if (nsd != null) {
+      announce =
+        NsdAnnouncer(nsd, SERVICE_TYPE, instanceName, endpoint, mapOf("id" to MdnsTag.of(deviceIdHex)), LocalNetworkAccess(app))
+          .start(scope)
+    }
+    return true
   }
 
   suspend fun stop() {
-    announce?.cancel()
-    endpoint.value = null
-    server?.let { runCatching { it.stopSuspend(200, 1_000) } }
-    server = null
+    retryJob?.cancel()
+    lifecycle.withLock {
+      retryJob?.cancel()
+      retryJob = null
+      announce?.cancel()
+      announce = null
+      endpoint.value = null
+      server?.let { runCatching { it.stopSuspend(200, 1_000) } }
+      server = null
+    }
   }
 
-  private suspend fun bind(port: Int) =
-    runCatching { build(port).also { it.startSuspend(wait = false) } }.getOrNull()
+  private suspend fun bind(port: Int): EmbeddedServer<CIOApplicationEngine, CIOApplicationEngine.Configuration>? {
+    val srv = build(port)
+    return try {
+      srv.startSuspend(wait = false)
+      srv
+    } catch (e: CancellationException) {
+      withContext(NonCancellable) { runCatching { srv.stopSuspend(0, 500) } }
+      currentCoroutineContext().ensureActive()
+      null
+    } catch (_: Throwable) {
+      null
+    }
+  }
 
   private fun build(port: Int) =
     embeddedServer(ServerCIO, port = port, host = "0.0.0.0") {
@@ -164,6 +210,8 @@ class DashcamLinkServer(
           synchronized(sockets) { if (sockets[session.peerId] === peer) sockets.remove(session.peerId) }
         }
         get("/v1/files/{id}") { file(call) }
+        get("/v1/files/{id}/srt") { sidecar(call, "srt") }
+        get("/v1/files/{id}/jsonl") { sidecar(call, "jsonl") }
         get("/v1/thumbs/{id}") { thumb(call) }
         post("/v1/update") { update(call) }
         route("{...}") { handle { notFound(call) } }
@@ -190,6 +238,21 @@ class DashcamLinkServer(
     val size = f.length()
     val dl1 = Dl1Stream(session.result.exporterSecret, id, size)
     val from = call.request.queryParameters["from"]?.toLongOrNull()?.takeIf { it in 0 until dl1.chunkCount } ?: 0L
+    streamDl1(call, f, dl1, size, from)
+  }
+
+  private suspend fun sidecar(call: ApplicationCall, kind: String) {
+    val started = System.nanoTime()
+    val ip = call.request.origin.remoteHost
+    val session = if (budget.take(ip)) core.session(call.request.headers[ClientSession.SESSION_HEADER]) else null
+    val id = call.parameters["id"].orEmpty()
+    val f = session?.let { segments.sidecar(id, kind) } ?: return notFound(call, started)
+    val size = f.length()
+    val dl1 = Dl1Stream(session.result.exporterSecret, "$id.$kind", size)
+    streamDl1(call, f, dl1, size, 0L)
+  }
+
+  private suspend fun streamDl1(call: ApplicationCall, f: java.io.File, dl1: Dl1Stream, size: Long, from: Long) {
     call.response.header(ClientSession.SIZE_HEADER, size.toString())
     call.respondBytesWriter(ContentType.Application.OctetStream) {
       writeFully(dl1.header(from))
@@ -247,6 +310,8 @@ class DashcamLinkServer(
     private const val MAX_WS_FRAME = 1L shl 20
     private const val NOT_FOUND_FLOOR_MS = 120L
     private const val NOT_FOUND_JITTER_MS = 40L
+    private const val BIND_RETRY_INITIAL_MS = 5_000L
+    private const val BIND_RETRY_MAX_MS = 30_000L
   }
 }
 

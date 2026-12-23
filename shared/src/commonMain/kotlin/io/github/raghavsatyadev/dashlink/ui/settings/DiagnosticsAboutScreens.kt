@@ -46,17 +46,24 @@ fun AboutScreen(
   onBack: () -> Unit,
   onPushDashcamApk: (() -> Unit)? = null,
   apkPushState: ApkPushState = ApkPushState(),
+  apkPushTargetName: String? = null,
+  apkPushTargetOnline: Boolean = true,
 ) {
   DashScaffold(title = "About", onBack = onBack) {
     HeroText("DashLink", "Turns a spare phone into a dashcam you manage from your phone, your PC or the car screen.")
     AboutSection(privacyPolicyUrl(DASHLINK_PRODUCT), versionName = versionName, onCheckForUpdates = onCheckForUpdates)
     if (onPushDashcamApk != null) {
+      val targetName = apkPushTargetName ?: "Dashcam"
       ListItem(
-        headlineContent = { Text("Push APK update to Dashcam") },
+        headlineContent = { Text("Send update to $targetName") },
         supportingContent = {
-          Text(apkPushState.message ?: "Send a local DashLink APK over Wi-Fi to update your paired Dashcam")
+          Text(
+            apkPushState.message
+              ?: if (apkPushTargetOnline) "Send a local DashLink APK over Wi-Fi to update $targetName"
+              else "Connect to $targetName to send an update"
+          )
         },
-        modifier = Modifier.clickable(enabled = !apkPushState.busy, onClick = onPushDashcamApk),
+        modifier = Modifier.clickable(enabled = !apkPushState.busy && apkPushTargetOnline, onClick = onPushDashcamApk),
       )
     }
     Text("Recordings stay on your devices. No account, no cloud.")

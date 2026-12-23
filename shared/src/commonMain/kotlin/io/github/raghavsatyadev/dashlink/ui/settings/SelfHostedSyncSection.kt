@@ -50,7 +50,7 @@ fun SelfHostedSyncSection(
 
   SectionHeader("Self-Hosted Sync (Immich / WebDAV)")
   Text(
-    "Optional backup of verified offloaded clips to your own server. No account or cloud required.",
+    "Optional backup of verified offloaded clips and their GPS/speed files to your own server. WebDAV uploads .mp4, .srt, and .jsonl files; Immich uploads .mp4 with GPS/speed metadata. No account or cloud required.",
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
@@ -113,7 +113,7 @@ fun SelfHostedSyncSection(
       )
       ListItem(
         headlineContent = { Text("Wi-Fi and charging only") },
-        supportingContent = { Text("Wait for home Wi-Fi and power before uploading clips") },
+        supportingContent = { Text("Wait for home Wi-Fi and power before uploading clips and GPS/speed files") },
         trailingContent = { Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it }) },
       )
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,7 +156,7 @@ private fun SyncImmichDarkPreview() =
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
       SelfHostedSyncSection(
         SyncConfig(SyncProvider.IMMICH, "https://photos.home.arpa", "", true, hasCredential = true),
-        SyncState(uploadedCount = 14, message = "All 14 verified clips are synced"),
+        SyncState(uploadedCount = 14, message = "All 14 verified clips and GPS/speed files are synced"),
         { _, _, _, _, _ -> },
         {},
         {},

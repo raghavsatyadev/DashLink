@@ -25,15 +25,18 @@ class SegmentSource(context: Context) {
   private val thumbDir by lazy { File(app.cacheDir, "link-thumbs").apply { mkdirs() } }
 
   /** Offload order: locked events first, then everything else oldest -> newest. */
-  suspend fun list(limit: Int = 500): List<SegmentInfo> =
+  suspend fun list(limit: Int = 500, offset: Int = 0): List<SegmentInfo> =
     withContext(Dispatchers.IO) {
+      val safeOffset = offset.coerceAtLeast(0)
+      val safeLimit = limit.coerceIn(1, 500)
       dao
         .closedSegments()
         .first()
         .sortedWith(compareByDescending<SegmentEntity> { it.locked }.thenBy { it.startEpochMs })
         .asSequence()
         .mapNotNull { it.info() }
-        .take(limit)
+        .drop(safeOffset)
+        .take(safeLimit)
         .toList()
     }
 
@@ -42,6 +45,19 @@ class SegmentSource(context: Context) {
     withContext(Dispatchers.IO) {
       val row = dao.byId(id)?.takeIf { it.closed && !it.path.endsWith(PART_SUFFIX) } ?: return@withContext null
       File(row.path).takeIf { it.isFile && it.length() > 0 }
+    }
+
+  /** Telemetry sidecar (`srt` or `jsonl`) for closed segment [id], resolved only from [Sidecars]. */
+  suspend fun sidecar(id: String, kind: String): File? =
+    withContext(Dispatchers.IO) {
+      val mp4 = file(id) ?: return@withContext null
+      val sc =
+        when (kind) {
+          "srt" -> Sidecars.srt(mp4)
+          "jsonl" -> Sidecars.jsonl(mp4)
+          else -> return@withContext null
+        }
+      sc.takeIf { it.isFile && it.length() > 0 }
     }
 
   suspend fun setLocked(id: String, locked: Boolean): Boolean =
@@ -114,7 +130,11 @@ class SegmentSource(context: Context) {
     val f = File(path)
     if (!closed || !f.isFile) return null
     if (path.endsWith(PART_SUFFIX)) return null
-    return SegmentInfo(id, startEpochMs, durationMs, f.length(), locked, hasThumb = true, sha256Hex = sha256Hex, category = category)
+    val sc = buildMap {
+      Sidecars.srt(f).takeIf { it.isFile && it.length() > 0 }?.let { put("srt", it.length()) }
+      Sidecars.jsonl(f).takeIf { it.isFile && it.length() > 0 }?.let { put("jsonl", it.length()) }
+    }
+    return SegmentInfo(id, startEpochMs, durationMs, f.length(), locked, hasThumb = true, sha256Hex = sha256Hex, category = category, sidecars = sc)
   }
 
   private companion object {

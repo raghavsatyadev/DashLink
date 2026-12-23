@@ -54,8 +54,9 @@ class SegmentLedger(
     val base = basePts.remove(record.id)
     val nextBytes = nextSegmentBytes()
     db.launch {
-      dao.upsert(SegmentEntity.from(row, closed = true))
+      // Sidecars first: once closed, a Client may list the clip, save it and delete it with them.
       if (base != null) writeSidecars(row, base)
+      dao.upsert(SegmentEntity.from(row, closed = true))
       val stats = quota.ensureSpace(nextBytes)
       status.update {
         it.copy(
@@ -104,9 +105,9 @@ class SegmentLedger(
     }
     val row = record.copy(locked = true)
     db.launch {
+      writeSidecars(row, basePtsUs)
       dao.upsert(SegmentEntity.from(row, closed = true))
       dao.lockOverlapping(record.startEpochMs, end)
-      writeSidecars(row, basePtsUs)
       val stats = quota.ensureSpace(0)
       status.update { it.copy(storage = stats) }
     }

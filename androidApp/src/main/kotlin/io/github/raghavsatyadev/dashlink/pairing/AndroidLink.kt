@@ -41,6 +41,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -119,27 +120,15 @@ class AndroidLink private constructor(context: Context) {
     if (server != null) return@withLock
     val segments = SegmentSource(app)
     val pendingUpdates = PendingUpdateManager(platformUpdateInstaller())
+    var onFactoryReset: ((String) -> Unit)? = null
     val commands =
       DashcamCommands(
         segments = segments,
         dashcam = { AndroidDashcamController(app) },
         hotspot = { hotspotHost.start(it) },
-        wipePairings = { controller.peerStore.wipe() },
+        wipePairings = { callerPeerId -> onFactoryReset?.invoke(callerPeerId) ?: controller.peerStore.wipe() },
         triggerLiveEvent = {
-          if (!DashcamRuntime.status.value.state.recording) {
-            false
-          } else {
-            runCatching {
-                ContextCompat.startForegroundService(
-                  app,
-                  Intent(app, DashcamService::class.java)
-                    .setAction(DashcamService.ACTION_TRIGGER_EVENT)
-                    .putExtra(DashcamService.EXTRA_EVENT_REASON, "manual"),
-                )
-                true
-              }
-              .getOrDefault(false)
-          }
+          DashcamRuntime.status.value.state.recording && DashcamRuntime.eventRequest?.invoke("manual") == true
         },
         setParked = { park ->
           val request = DashcamRuntime.parkRequest ?: throw LinkException("The dashcam isn't recording")
@@ -154,6 +143,17 @@ class AndroidLink private constructor(context: Context) {
     core.onRevoked = { peerId ->
       srv.drop(peerId, scope)
       ble.drop(peerId, scope)
+    }
+    onFactoryReset = { callerPeerId ->
+      val peerIds = controller.peerStore.peers.value.map { it.id }
+      peerIds.filter { it != callerPeerId }.forEach { core.forget(it) }
+      controller.peerStore.wipe()
+      // Let the caller's success reply flush before closing its socket and live preview.
+      scope.launch {
+        delay(250L)
+        srv.drop(callerPeerId, scope)
+        ble.drop(callerPeerId, scope)
+      }
     }
     controller.dashcamLan = srv::lan
     server = srv

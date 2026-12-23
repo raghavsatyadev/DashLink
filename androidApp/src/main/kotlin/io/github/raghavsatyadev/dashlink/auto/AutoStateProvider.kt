@@ -1,22 +1,22 @@
 package io.github.raghavsatyadev.dashlink.auto
 
 import android.content.Context
-import android.content.Intent
 import android.os.UserManager
-import androidx.core.content.ContextCompat
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.DashLinkApp
 import io.github.raghavsatyadev.dashlink.androidPrefs
 import io.github.raghavsatyadev.dashlink.link.LinkState
 import io.github.raghavsatyadev.dashlink.link.LinkTransport
+import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.link.PreviewFrame
+import io.github.raghavsatyadev.dashlink.link.StatusResult
 import io.github.raghavsatyadev.dashlink.offload.AndroidOffload
+import io.github.raghavsatyadev.dashlink.offload.LibraryNames
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 import io.github.raghavsatyadev.dashlink.recording.ConfigCodec
 import io.github.raghavsatyadev.dashlink.recording.RecordingStatus
 import io.github.raghavsatyadev.dashlink.recording.SegmentIndexDb
 import io.github.raghavsatyadev.dashlink.service.DashcamRuntime
-import io.github.raghavsatyadev.dashlink.service.DashcamService
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,8 +28,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,8 +63,8 @@ data class AutoEventItem(
 )
 
 /**
- * Bridges Android Auto screens to either the in-process Dashcam engine or the remote Client link,
- * switching seamlessly if the user changes role.
+ * Bridges Android Auto screens to either the in-process Dashcam engine or the remote Client link
+ * for the currently shown dashcam tab, holding its connection while the car screen is active.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutoStateProvider(
@@ -83,6 +85,19 @@ class AutoStateProvider(
     prefs.role.flatMapLatest { role -> LiveFrameSource.forRole(app, role).frames }
 
   private var job: Job? = null
+  private var heldDashcamId: String? = null
+
+  private fun shownDashcamId(): String? {
+    val dashcams = link.controller.peers.value.filter { it.kind == PeerKind.Dashcam }
+    val active = link.controller.activeDashcamId.value
+    return (if (active != null) dashcams.firstOrNull { it.id == active } else null)?.id ?: dashcams.firstOrNull()?.id
+  }
+
+  private fun shownDashcamIdFlow(): Flow<String?> =
+    combine(link.controller.peers, link.controller.activeDashcamId) { peers, active ->
+      val dashcams = peers.filter { it.kind == PeerKind.Dashcam }
+      (if (active != null) dashcams.firstOrNull { it.id == active } else null)?.id ?: dashcams.firstOrNull()?.id
+    }.distinctUntilChanged()
 
   fun start(scope: CoroutineScope) {
     if (job?.isActive == true) return
@@ -90,13 +105,22 @@ class AutoStateProvider(
     job =
       scope.launch {
         launch {
+          combine(prefs.role, shownDashcamIdFlow()) { role, id -> if (role == AppRole.Dashcam) null else id }
+            .distinctUntilChanged()
+            .collect { targetId -> updateHold(targetId) }
+        }
+        launch {
+          val remotePairFlow: Flow<Pair<LinkState, StatusResult?>> =
+            shownDashcamIdFlow().flatMapLatest { id ->
+              if (id == null) flowOf(LinkState.NotPaired to null)
+              else combine(link.controller.linkState(id), link.controller.status(id)) { st, stat -> st to stat }
+            }
           combine(
               prefs.role,
               DashcamRuntime.status,
-              link.controller.linkState,
-              link.controller.dashcamStatus,
+              remotePairFlow,
               parkedDetector.speedMps,
-            ) { role, local, linkState, remote, speedMps ->
+            ) { role, local, (linkState, remote), speedMps ->
               if (role == AppRole.Dashcam) {
                 buildLocalSnapshot(local, speedMps)
               } else {
@@ -105,10 +129,9 @@ class AutoStateProvider(
             }
             .collect { _snapshot.value = it }
         }
-        // In Client role, refresh remote status periodically so battery/storage/thermal stay current.
         while (isActive) {
           if (prefs.role.value != AppRole.Dashcam) {
-            runCatching { link.controller.refreshStatus() }
+            shownDashcamId()?.let { id -> runCatching { link.controller.refreshStatus(id) } }
           }
           delay(STATUS_POLL_MS)
         }
@@ -118,26 +141,31 @@ class AutoStateProvider(
   fun stop() {
     job?.cancel()
     job = null
+    updateHold(null)
+  }
+
+  @Synchronized
+  private fun updateHold(nextId: String?) {
+    if (heldDashcamId == nextId) return
+    heldDashcamId?.let { link.controller.release(it) }
+    heldDashcamId = nextId
+    nextId?.let { link.controller.hold(it) }
   }
 
   suspend fun saveEvent(): Result<String> {
     return if (prefs.role.value == AppRole.Dashcam) {
-      if (!DashcamRuntime.status.value.state.recording) {
+      val trigger = DashcamRuntime.eventRequest
+      if (!DashcamRuntime.status.value.state.recording || trigger == null) {
         Result.failure(IllegalStateException("Dashcam is not recording"))
+      } else if (trigger("manual")) {
+        Result.success("Event saved")
       } else {
-        runCatching {
-          ContextCompat.startForegroundService(
-            app,
-            Intent(app, DashcamService::class.java)
-              .setAction(DashcamService.ACTION_TRIGGER_EVENT)
-              .putExtra(DashcamService.EXTRA_EVENT_REASON, "manual"),
-          )
-          "Event saved"
-        }
+        Result.failure(IllegalStateException("Dashcam is not recording"))
       }
     } else {
+      val id = shownDashcamId() ?: return Result.failure(IllegalStateException("No dashcam paired"))
       runCatching {
-        link.controller.lockEvent()
+        link.controller.lockEvent(dashcamId = id)
         "Event saved"
       }
     }
@@ -149,8 +177,9 @@ class AutoStateProvider(
       DashcamRuntime.updateConfig(app) { it.copy(micMuted = nextMuted) }
       Result.success(nextMuted)
     } else {
+      val id = shownDashcamId() ?: return Result.failure(IllegalStateException("No dashcam paired"))
       runCatching {
-        link.controller.pushConfig(mapOf(ConfigCodec.MIC_MUTED to nextMuted.toString()))
+        link.controller.pushConfig(mapOf(ConfigCodec.MIC_MUTED to nextMuted.toString()), dashcamId = id)
         nextMuted
       }
     }
@@ -173,19 +202,21 @@ class AutoStateProvider(
           }
           .getOrDefault(emptyList())
       } else {
+        val id = shownDashcamId() ?: return@withContext emptyList()
         val remote =
-          runCatching { link.controller.listSegments() }
+          runCatching { link.controller.listSegments(id) }
             .getOrDefault(emptyList())
             .filter { it.locked || it.category == "EVENT" }
             .sortedByDescending { it.startMs }
             .take(limit)
             .map { AutoEventItem(it.id, it.startMs, it.durationMs, it.sizeBytes, it.category) }
         if (remote.isNotEmpty()) return@withContext remote
+        val folder = link.controller.clipFolderName(id)?.let(LibraryNames::safe) ?: return@withContext emptyList()
         runCatching {
             AndroidOffload.get(app)
               .library()
               .clips()
-              .filter { it.locked || it.category == "EVENT" }
+              .filter { it.dashcamName == folder && (it.locked || it.category == "EVENT") }
               .take(limit)
               .map { AutoEventItem(it.id, it.startMs, 0L, it.sizeBytes, it.category) }
           }
@@ -225,7 +256,7 @@ class AutoStateProvider(
 
   private fun buildRemoteSnapshot(
     linkState: LinkState,
-    remote: io.github.raghavsatyadev.dashlink.link.StatusResult?,
+    remote: StatusResult?,
     speedMps: Float?,
   ): AutoHudSnapshot {
     val connected = linkState is LinkState.Connected

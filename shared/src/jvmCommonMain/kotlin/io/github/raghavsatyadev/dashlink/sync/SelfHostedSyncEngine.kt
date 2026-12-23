@@ -16,25 +16,21 @@ import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentType
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeFully
 import java.io.File
 import java.io.FileInputStream
-import java.net.InetAddress
-import java.net.URI
-import java.net.URLEncoder
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import kotlin.io.encoding.Base64
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,8 +38,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -61,10 +55,12 @@ interface SyncPrefsStore {
 }
 
 /**
- * Optional self-hosted home Wi-Fi sync engine for verified offloaded clips (Immich or WebDAV).
+ * Optional self-hosted home Wi-Fi sync engine for verified offloaded clips and their GPS/speed
+ * telemetry sidecars (Immich or WebDAV).
  * - Zero forced cloud: does nothing while [SyncProvider.OFF].
  * - Credentials (`apiKeyOrToken`) live strictly in [secrets] (Keystore / DPAPI), never in prefs/Room.
- * - Tracks uploaded clip IDs in `<libraryRoot>/.dashlink-synced-ids` so each clip uploads once.
+ * - Tracks uploaded video and sidecar keys in `<libraryRoot>/.dashlink-synced-ids` so each file
+ *   uploads once, late sidecars upload without re-sending the video, and local files are never deleted.
  */
 class SelfHostedSyncEngine(
   private val library: () -> ClipLibrary?,
@@ -92,15 +88,18 @@ class SelfHostedSyncEngine(
     }
   }
 
-  /** Automatically kicks off a background sync after offload finishes when configured. */
-  fun watchOffload(offloadState: StateFlow<OffloadState>): Job =
+  /** Automatically kicks off a background sync after any dashcam offload finishes when configured. */
+  fun watchOffloadHub(states: StateFlow<Map<String, OffloadState>>): Job =
     scope.launch {
-      var wasRunning = false
-      offloadState.map { it.running to it.done }.distinctUntilChanged().collect { (running, done) ->
-        if (wasRunning && !running && done > 0 && _config.value.provider != SyncProvider.OFF) {
-          sync(manual = false)
+      val wasRunning = mutableMapOf<String, Boolean>()
+      states.collect { map ->
+        var trigger = false
+        for ((id, st) in map) {
+          if (wasRunning[id] == true && !st.running && st.done > 0) trigger = true
+          wasRunning[id] = st.running
         }
-        wasRunning = running
+        wasRunning.keys.retainAll(map.keys)
+        if (trigger && _config.value.provider != SyncProvider.OFF) sync(manual = false)
       }
     }
 
@@ -114,11 +113,19 @@ class SelfHostedSyncEngine(
     val cleanUrl = serverUrl.trim().trimEnd('/')
     val cleanUser = username.trim().replace("\r", "").replace("\n", "")
     if (provider != SyncProvider.OFF) {
-      val err = validateServerUrl(cleanUrl)
+      val err = SyncTelemetry.validateServerUrl(cleanUrl)
       if (err != null) {
         _state.update { it.copy(error = err, message = null) }
         return
       }
+    }
+    val prevProvider = _config.value.provider
+    if (
+      prevProvider != SyncProvider.OFF &&
+        provider != prevProvider &&
+        settings.getString(KEY_LEGACY_PROVIDER, "").isBlank()
+    ) {
+      settings.putString(KEY_LEGACY_PROVIDER, prevProvider.name)
     }
     settings.putString(KEY_PROVIDER, provider.name)
     settings.putString(KEY_URL, cleanUrl)
@@ -150,7 +157,7 @@ class SelfHostedSyncEngine(
         if (manual) _state.update { it.copy(message = "Choose Immich or WebDAV to enable sync", error = null) }
         return false
       }
-      val urlError = validateServerUrl(cfg.serverUrl)
+      val urlError = SyncTelemetry.validateServerUrl(cfg.serverUrl)
       if (urlError != null) {
         _state.update { it.copy(error = urlError, message = null) }
         return false
@@ -171,64 +178,122 @@ class SelfHostedSyncEngine(
         _state.update { it.copy(error = "Immich requires an API key", message = null) }
         return false
       }
-      val ledgerFile = File(lib.rootPath, LEDGER_FILE)
-      val uploaded = withContext(Dispatchers.IO) { readLedger(ledgerFile) }.toMutableSet()
+      val ledgerFile = File(lib.rootPath, SyncLedger.LEDGER_FILE)
+      val uploaded = withContext(Dispatchers.IO) { SyncLedger.readLedger(ledgerFile) }.toMutableSet()
+      val allClips = withContext(Dispatchers.IO) { lib.clips() }
+      val legacyProvider =
+        settings.getString(KEY_LEGACY_PROVIDER, "").let { raw ->
+          SyncProvider.entries.find { it.name == raw && it != SyncProvider.OFF }
+        } ?: cfg.provider
+      val migratedLegacy = SyncLedger.migrateLegacyVideoKeys(uploaded, legacyProvider)
+      val migratedFolders = SyncLedger.migrateToFolderScopedKeys(uploaded, allClips)
+      if (migratedLegacy || migratedFolders) {
+        withContext(Dispatchers.IO) {
+          SyncLedger.backupOnce(ledgerFile)
+          SyncLedger.writeLedger(ledgerFile, uploaded)
+        }
+      }
       val verified =
         withContext(Dispatchers.IO) {
-          lib.clips().filter { !it.edited && it.sha256Hex.isNotBlank() && File(it.path).isFile }
+          allClips.filter { !it.edited && it.sha256Hex.isNotBlank() && File(it.path).isFile }
         }
-      val pending = verified.filterNot { it.id in uploaded }
+      val pending =
+        withContext(Dispatchers.IO) {
+          verified.mapNotNull { clip ->
+            val file = File(clip.path)
+            val needVideo = SyncLedger.videoKey(cfg.provider, clip.dashcamName, clip.id) !in uploaded
+            val pendingSidecars =
+              SyncTelemetry.findSidecars(file).filter {
+                SyncLedger.sidecarKey(cfg.provider, clip.dashcamName, clip.id, it.kind) !in uploaded
+              }
+            if (needVideo || pendingSidecars.isNotEmpty()) {
+              ClipSyncWork(clip, file, needVideo, pendingSidecars)
+            } else {
+              null
+            }
+          }
+        }
+      val syncedBefore = verified.size - pending.size
       if (pending.isEmpty()) {
         _state.update {
           it.copy(
             running = false,
-            uploadedCount = uploaded.size,
+            uploadedCount = syncedBefore,
             pendingCount = 0,
             error = null,
-            message = if (verified.isEmpty()) "No verified clips to sync yet" else "All ${verified.size} verified clips are synced",
+            message =
+              if (verified.isEmpty()) "No verified clips to sync yet"
+              else "All ${verified.size} verified clips and GPS/speed files are synced",
           )
         }
         return true
       }
       _state.update {
-        it.copy(running = true, uploadedCount = uploaded.size, pendingCount = pending.size, error = null, message = "Syncing ${pending.size} clips…")
+        it.copy(
+          running = true,
+          uploadedCount = syncedBefore,
+          pendingCount = pending.size,
+          error = null,
+          message = "Syncing ${pending.size} clip${if (pending.size == 1) "" else "s"} and GPS/speed files…",
+        )
       }
-      var newlyUploaded = 0
+      var newlySynced = 0
+      var unresolvedMetadata = 0
       var remaining = pending.size
       var paused = false
-      for (clip in pending) {
+      for (item in pending) {
         if (cfg.wifiAndChargingOnly && !isWifiAndCharging()) {
           paused = true
           _state.update { it.copy(message = "Paused until Wi-Fi and charger return", pendingCount = remaining) }
           break
         }
-        val file = File(clip.path)
-        if (!file.isFile) continue
-        when (cfg.provider) {
-          SyncProvider.IMMICH -> uploadImmich(cfg.serverUrl, secret, clip, file)
-          SyncProvider.WEBDAV -> uploadWebDav(cfg.serverUrl, cfg.username, secret, clip, file)
-          SyncProvider.OFF -> break
+        if (!item.file.isFile) {
+          remaining--
+          continue
         }
-        uploaded += clip.id
-        newlyUploaded++
-        remaining--
-        withContext(Dispatchers.IO) { writeLedger(ledgerFile, uploaded) }
-        _state.update {
-          it.copy(uploadedCount = uploaded.size, pendingCount = remaining, message = "Synced $newlyUploaded of ${pending.size}…")
+        val completed =
+          when (cfg.provider) {
+            SyncProvider.IMMICH -> syncImmichClip(cfg.serverUrl, secret, item, uploaded, ledgerFile)
+            SyncProvider.WEBDAV -> syncWebDavClip(cfg.serverUrl, cfg.username, secret, item, uploaded, ledgerFile)
+            SyncProvider.OFF -> break
+          }
+        if (completed) {
+          newlySynced++
+          remaining--
+          _state.update {
+            it.copy(
+              uploadedCount = syncedBefore + newlySynced,
+              pendingCount = remaining,
+              message = "Synced $newlySynced of ${pending.size}…",
+            )
+          }
+        } else {
+          unresolvedMetadata++
         }
       }
       if (!paused) {
+        val lookupError =
+          if (unresolvedMetadata > 0) {
+            "Could not find $unresolvedMetadata clip${if (unresolvedMetadata == 1) "" else "s"} on ${cfg.provider.label} to attach GPS/speed metadata"
+          } else {
+            null
+          }
         _state.update {
           it.copy(
             running = false,
-            uploadedCount = uploaded.size,
+            uploadedCount = syncedBefore + newlySynced,
             pendingCount = remaining,
-            error = null,
-            message = "Uploaded $newlyUploaded clip${if (newlyUploaded == 1) "" else "s"} to ${cfg.provider.label}",
+            error = lookupError,
+            message =
+              if (newlySynced > 0 || lookupError == null) {
+                "Synced $newlySynced clip${if (newlySynced == 1) "" else "s"} to ${cfg.provider.label}"
+              } else {
+                null
+              },
           )
         }
       }
-      return true
+      return unresolvedMetadata == 0
     } catch (e: CancellationException) {
       throw e
     } catch (t: Throwable) {
@@ -240,7 +305,43 @@ class SelfHostedSyncEngine(
     }
   }
 
-  private suspend fun uploadImmich(serverUrl: String, apiKey: String, clip: LocalClip, file: File) {
+  private data class ClipSyncWork(
+    val clip: LocalClip,
+    val file: File,
+    val needVideo: Boolean,
+    val pendingSidecars: List<SidecarFile>,
+  )
+
+  private suspend fun syncImmichClip(
+    serverUrl: String,
+    apiKey: String,
+    item: ClipSyncWork,
+    uploaded: MutableSet<String>,
+    ledgerFile: File,
+  ): Boolean {
+    var assetId: String? = null
+    if (item.needVideo) {
+      assetId = uploadImmichVideo(serverUrl, apiKey, item.clip, item.file)
+      uploaded += SyncLedger.videoKey(SyncProvider.IMMICH, item.clip.dashcamName, item.clip.id)
+      withContext(Dispatchers.IO) { SyncLedger.writeLedger(ledgerFile, uploaded) }
+    }
+    val presentSidecars = item.pendingSidecars.filter { it.file.isFile && it.file.length() > 0L }
+    if (presentSidecars.isEmpty()) return true
+    val summary =
+      withContext(Dispatchers.IO) { SyncTelemetry.parseSummary(SyncTelemetry.findSidecars(item.file)) }
+    if (summary == null) {
+      presentSidecars.forEach { uploaded += SyncLedger.sidecarKey(SyncProvider.IMMICH, item.clip.dashcamName, item.clip.id, it.kind) }
+      withContext(Dispatchers.IO) { SyncLedger.writeLedger(ledgerFile, uploaded) }
+      return true
+    }
+    val targetId = assetId ?: lookupImmichAssetId(serverUrl, apiKey, item.clip, item.file) ?: return false
+    updateImmichMetadata(serverUrl, apiKey, targetId, summary)
+    presentSidecars.forEach { uploaded += SyncLedger.sidecarKey(SyncProvider.IMMICH, item.clip.dashcamName, item.clip.id, it.kind) }
+    withContext(Dispatchers.IO) { SyncLedger.writeLedger(ledgerFile, uploaded) }
+    return true
+  }
+
+  private suspend fun uploadImmichVideo(serverUrl: String, apiKey: String, clip: LocalClip, file: File): String? {
     val createdIso = ISO_UTC.format(Instant.ofEpochMilli(clip.startMs))
     val modifiedIso = ISO_UTC.format(Instant.ofEpochMilli(file.lastModified()))
     val resp =
@@ -250,7 +351,7 @@ class SelfHostedSyncEngine(
         setBody(
           MultiPartFormDataContent(
             formData {
-              append("deviceAssetId", "dashlink-${clip.id}")
+              append("deviceAssetId", "dashlink-${LibraryNames.safe(clip.dashcamName)}-${clip.id}")
               append("deviceId", deviceId())
               append("fileCreatedAt", createdIso)
               append("fileModifiedAt", modifiedIso)
@@ -271,21 +372,80 @@ class SelfHostedSyncEngine(
     if (code !in setOf(200, 201, 409)) {
       throw IllegalStateException("Immich rejected ${file.name} (HTTP $code)")
     }
+    return SyncTelemetry.parseImmichAssetId(resp.bodyAsText())
   }
 
-  private suspend fun uploadWebDav(serverUrl: String, username: String, secret: String, clip: LocalClip, file: File) {
-    val camDir = encodeSegment(LibraryNames.safe(clip.dashcamName))
-    val dayDir = DAY_FMT.format(Instant.ofEpochMilli(clip.startMs).atZone(ZoneId.systemDefault()))
-    val fileSeg = encodeSegment(file.name)
-    val auth = webDavAuthHeader(username, secret)
-    mkcol("$serverUrl/$camDir", auth)
-    mkcol("$serverUrl/$camDir/$dayDir", auth)
+  private suspend fun lookupImmichAssetId(serverUrl: String, apiKey: String, clip: LocalClip, file: File): String? {
+    val sha1 = withContext(Dispatchers.IO) { SyncTelemetry.sha1Base64(file) }
     val resp =
-      http.put("$serverUrl/$camDir/$dayDir/$fileSeg") {
+      http.post("$serverUrl/api/assets/bulk-upload-check") {
+        header("x-api-key", apiKey)
+        header(HttpHeaders.Accept, "application/json")
+        contentType(ContentType.Application.Json)
+        setBody(SyncTelemetry.buildImmichBulkCheckBody(clip.id, sha1))
+      }
+    val code = resp.status.value
+    if (code !in 200..299) {
+      throw IllegalStateException("Immich lookup failed for ${file.name} (HTTP $code)")
+    }
+    return SyncTelemetry.parseBulkCheckAssetId(resp.bodyAsText(), clip.id)
+  }
+
+  private suspend fun updateImmichMetadata(
+    serverUrl: String,
+    apiKey: String,
+    assetId: String,
+    summary: TelemetrySummary,
+  ) {
+    val resp =
+      http.put("$serverUrl/api/assets") {
+        header("x-api-key", apiKey)
+        header(HttpHeaders.Accept, "application/json")
+        contentType(ContentType.Application.Json)
+        setBody(SyncTelemetry.buildImmichUpdateBody(assetId, summary))
+      }
+    val code = resp.status.value
+    if (code !in setOf(200, 204)) {
+      throw IllegalStateException("Immich rejected GPS/speed metadata (HTTP $code)")
+    }
+  }
+
+  private suspend fun syncWebDavClip(
+    serverUrl: String,
+    username: String,
+    secret: String,
+    item: ClipSyncWork,
+    uploaded: MutableSet<String>,
+    ledgerFile: File,
+  ): Boolean {
+    val camDir = SyncTelemetry.encodeSegment(LibraryNames.safe(item.clip.dashcamName))
+    val dayDir = DAY_FMT.format(Instant.ofEpochMilli(item.clip.startMs).atZone(ZoneId.systemDefault()))
+    val auth = SyncTelemetry.webDavAuthHeader(username, secret)
+    val dirUrl = "$serverUrl/$camDir/$dayDir"
+    mkcol("$serverUrl/$camDir", auth)
+    mkcol(dirUrl, auth)
+    if (item.needVideo) {
+      uploadWebDavFile(dirUrl, auth, item.file, ContentType("video", "mp4"))
+      uploaded += SyncLedger.videoKey(SyncProvider.WEBDAV, item.clip.dashcamName, item.clip.id)
+      withContext(Dispatchers.IO) { SyncLedger.writeLedger(ledgerFile, uploaded) }
+    }
+    for (sc in item.pendingSidecars) {
+      if (!sc.file.isFile || sc.file.length() <= 0L) continue
+      uploadWebDavFile(dirUrl, auth, sc.file, SyncTelemetry.contentTypeFor(sc.kind))
+      uploaded += SyncLedger.sidecarKey(SyncProvider.WEBDAV, item.clip.dashcamName, item.clip.id, sc.kind)
+      withContext(Dispatchers.IO) { SyncLedger.writeLedger(ledgerFile, uploaded) }
+    }
+    return true
+  }
+
+  private suspend fun uploadWebDavFile(dirUrl: String, auth: String?, file: File, mimeType: ContentType) {
+    val fileSeg = SyncTelemetry.encodeSegment(file.name)
+    val resp =
+      http.put("$dirUrl/$fileSeg") {
         if (auth != null) header(HttpHeaders.Authorization, auth)
         setBody(
           object : OutgoingContent.WriteChannelContent() {
-            override val contentType: ContentType = ContentType("video", "mp4")
+            override val contentType: ContentType = mimeType
             override val contentLength: Long = file.length()
 
             override suspend fun writeTo(channel: ByteWriteChannel) {
@@ -310,65 +470,27 @@ class SelfHostedSyncEngine(
   }
 
   private suspend fun mkcol(url: String, auth: String?) {
-    runCatching {
-      http.request(url) {
-        method = HttpMethod("MKCOL")
-        if (auth != null) header(HttpHeaders.Authorization, auth)
-      }
-    }
+    runCatching { http.request(url) { method = HttpMethod("MKCOL"); if (auth != null) header(HttpHeaders.Authorization, auth) } }
   }
-
-  private fun webDavAuthHeader(username: String, secret: String): String? =
-    when {
-      username.isNotBlank() -> "Basic ${Base64.encode("$username:$secret".encodeToByteArray())}"
-      secret.isNotBlank() -> "Bearer $secret"
-      else -> null
-    }
 
   private fun loadConfig(): SyncConfig {
-    val rawProvider = settings.getString(KEY_PROVIDER, SyncProvider.OFF.name)
-    val prov = SyncProvider.entries.find { it.name == rawProvider } ?: SyncProvider.OFF
-    val url = settings.getString(KEY_URL, "")
-    val user = settings.getString(KEY_USER, "")
-    val wifiCharging = settings.getBoolean(KEY_WIFI_CHARGING, true)
-    val hasCred = !secrets.get(SECRET_KEY).isNullOrBlank()
-    return SyncConfig(prov, url, user, wifiCharging, hasCred)
-  }
-
-  private fun readLedger(file: File): Set<String> =
-    if (!file.isFile) emptySet()
-    else runCatching { file.readLines().map { it.trim() }.filter { it.isNotEmpty() }.toSet() }.getOrDefault(emptySet())
-
-  private fun writeLedger(file: File, ids: Set<String>) {
-    file.parentFile?.mkdirs()
-    val tmp = File(file.parentFile, "${file.name}.tmp")
-    tmp.writeText(ids.sorted().joinToString("\n"))
-    runCatching { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING) }
-      .onFailure { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING) }
-  }
-
-  private fun encodeSegment(raw: String): String = URLEncoder.encode(raw, Charsets.UTF_8.name()).replace("+", "%20")
-
-  private fun validateServerUrl(raw: String): String? {
-    val uri = runCatching { URI(raw) }.getOrNull() ?: return "Invalid server URL"
-    if (uri.scheme !in setOf("http", "https")) return "Server URL must start with http:// or https://"
-    val host = uri.host?.takeIf { it.isNotBlank() } ?: return "Server URL is missing a host"
-    if (uri.rawUserInfo != null) return "Do not put credentials in the URL; use the key/token field"
-    if (uri.rawQuery != null || uri.rawFragment != null) return "Server URL cannot contain query parameters or fragments"
-    val addr = runCatching { InetAddress.getByName(host) }.getOrNull()
-    if (addr != null && (addr.isLinkLocalAddress || addr.isAnyLocalAddress || addr.isMulticastAddress)) {
-      return "Disallowed server host ($host)"
-    }
-    return null
+    val prov = SyncProvider.entries.find { it.name == settings.getString(KEY_PROVIDER, SyncProvider.OFF.name) } ?: SyncProvider.OFF
+    return SyncConfig(
+      provider = prov,
+      serverUrl = settings.getString(KEY_URL, ""),
+      username = settings.getString(KEY_USER, ""),
+      wifiAndChargingOnly = settings.getBoolean(KEY_WIFI_CHARGING, true),
+      hasCredential = !secrets.get(SECRET_KEY).isNullOrBlank(),
+    )
   }
 
   private companion object {
     const val KEY_PROVIDER = "sync_provider"
+    const val KEY_LEGACY_PROVIDER = "sync_legacy_provider"
     const val KEY_URL = "sync_server_url"
     const val KEY_USER = "sync_username"
     const val KEY_WIFI_CHARGING = "sync_wifi_charging"
     const val SECRET_KEY = "self-hosted-sync-secret"
-    const val LEDGER_FILE = ".dashlink-synced-ids"
     val ISO_UTC: DateTimeFormatter = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC)
     val DAY_FMT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
   }

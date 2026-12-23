@@ -123,7 +123,7 @@ private fun parkingHint(mode: ParkingMode): String = mode.hint
 
 /** Renders one [RemoteRow] inside a grouped [InstrumentCard]; every change calls [onEdit]. */
 @Composable
-fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit) {
+fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit, enabled: Boolean = true) {
   when (row) {
     is ToggleRow ->
       Row(
@@ -131,6 +131,7 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit) {
           Modifier.fillMaxWidth()
             .toggleable(
               value = row.on,
+              enabled = enabled,
               role = Role.Switch,
               onValueChange = { onEdit(row.key, if (it) row.onValue else row.offValue) },
             )
@@ -142,7 +143,7 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit) {
           Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
           Text(row.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = row.on, onCheckedChange = null)
+        Switch(checked = row.on, onCheckedChange = null, enabled = enabled)
       }
     is ChoiceRow ->
       Column(
@@ -155,7 +156,8 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit) {
           row.options.forEach { (value, label) ->
             FilterChip(
               selected = value == row.selected,
-              onClick = { onEdit(row.key, value) },
+              enabled = enabled,
+              onClick = { if (enabled) onEdit(row.key, value) },
               label = { Text(label, style = MaterialTheme.typography.labelLarge.tnum(), maxLines = 1, softWrap = false) },
             )
           }
@@ -173,10 +175,11 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit) {
         OutlinedTextField(
           value = draft,
           onValueChange = { draft = it.take(row.maxLength) },
+          enabled = enabled,
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
           trailingIcon = {
-            if (draft != row.value) TextButton(onClick = { onEdit(row.key, draft.trim()) }) { Text("Apply") }
+            if (enabled && draft != row.value) TextButton(onClick = { onEdit(row.key, draft.trim()) }) { Text("Apply") }
           },
         )
       }

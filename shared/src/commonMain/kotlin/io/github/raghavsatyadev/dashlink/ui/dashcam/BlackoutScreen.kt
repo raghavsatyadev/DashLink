@@ -35,6 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.dashlink.recording.DashcamState
@@ -100,8 +105,27 @@ fun BlackoutScreen(
 ) {
   val tap by rememberUpdatedState(onTap)
   val hold by rememberUpdatedState(onLongHold)
+  val a11yDescription =
+    if (hud.recording) "Dashcam recording, ${hud.state}" else "Dashcam ${hud.state}"
   BoxWithConstraints(
-    modifier.fillMaxSize().background(Color.Black).pointerInput(Unit) {
+    modifier
+      .fillMaxSize()
+      .background(Color.Black)
+      .semantics {
+        contentDescription = a11yDescription
+        onClick(label = "Show status") {
+          tap()
+          true
+        }
+        customActions =
+          listOf(
+            CustomAccessibilityAction(label = "Pair again") {
+              hold()
+              true
+            }
+          )
+      }
+      .pointerInput(Unit) {
       awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         // Released (or slid off) before the hold time is a tap; still down after it is a hold.

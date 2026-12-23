@@ -11,6 +11,7 @@ import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
+import android.bluetooth.BluetoothStatusCodes
 import android.content.Context
 import android.os.Build
 import io.github.raghavsatyadev.dashlink.link.LinkException
@@ -181,7 +182,7 @@ class GattPipeServer(
           val srv = server ?: throw LinkException("BLE stopped")
           val queued =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-              srv.notifyCharacteristicChanged(device, ch, false, packet) == BluetoothGatt.GATT_SUCCESS
+              srv.notifyCharacteristicChanged(device, ch, false, packet) == BluetoothStatusCodes.SUCCESS
             } else {
               @Suppress("DEPRECATION")
               ch.value = packet
@@ -312,7 +313,7 @@ object GattPipeClient {
           val type = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
           val queued =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-              gatt.writeCharacteristic(c, packet, type) == BluetoothGatt.GATT_SUCCESS
+              gatt.writeCharacteristic(c, packet, type) == BluetoothStatusCodes.SUCCESS
             } else {
               @Suppress("DEPRECATION")
               c.value = packet

@@ -8,6 +8,7 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 import javax.swing.SwingUtilities
+import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -16,9 +17,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlin.coroutines.resume
 
-/** Lets the Desktop Client pick a DashLink `.apk` and push it to the paired Dashcam over LAN. */
+/** Lets the Desktop Client pick a DashLink `.apk` and push it to a specific Dashcam over LAN. */
 class DesktopApkPusher(
   private val link: LinkController,
   private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -26,16 +26,17 @@ class DesktopApkPusher(
   private val _state = MutableStateFlow(ApkPushState())
   override val state: StateFlow<ApkPushState> = _state.asStateFlow()
 
-  override fun pickAndPush() {
-    if (_state.value.busy) return
+  override fun pickAndPush(dashcamId: String) {
+    if (_state.value.busy || dashcamId.isBlank()) return
     scope.launch {
       val picked = pickApkFile() ?: return@launch
-      _state.value = ApkPushState(busy = true, progress = 0f, message = "Sending ${picked.name} to Dashcam…")
+      val name = link.peers.value.firstOrNull { it.id == dashcamId }?.name ?: "Dashcam"
+      _state.value = ApkPushState(busy = true, progress = 0f, message = "Sending ${picked.name} to $name…")
       try {
-        ApkUpdatePusher.pushFile(link, picked) { pct ->
-          _state.value = ApkPushState(busy = true, progress = pct, message = "Sending APK… ${(pct * 100).toInt()}%")
+        ApkUpdatePusher.pushFile(link, dashcamId, picked) { pct ->
+          _state.value = ApkPushState(busy = true, progress = pct, message = "Sending APK to $name… ${(pct * 100).toInt()}%")
         }
-        _state.value = ApkPushState(busy = false, progress = 1f, message = "Update sent and installed on Dashcam")
+        _state.value = ApkPushState(busy = false, progress = 1f, message = "Update sent and installed on $name")
       } catch (t: Throwable) {
         _state.value = ApkPushState(busy = false, message = t.message ?: "Failed to push APK update")
       }

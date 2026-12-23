@@ -4,7 +4,9 @@ import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.timeout
 import io.ktor.client.plugins.websocket.WebSockets as ClientWebSockets
+import io.ktor.client.plugins.websocket.pingInterval
 import io.ktor.client.plugins.websocket.webSocketSession
 import io.ktor.client.request.get
 import io.ktor.client.request.header
@@ -20,6 +22,7 @@ import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.readFully
 import io.ktor.utils.io.readInt
 import io.ktor.utils.io.writeFully
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -34,7 +37,7 @@ class ClientLink(
 ) {
   internal val http =
     HttpClient(ClientCIO) {
-      install(ClientWebSockets)
+      install(ClientWebSockets) { pingInterval = 15.seconds }
       install(HttpTimeout) {
         connectTimeoutMillis = 4_000
         requestTimeoutMillis = Long.MAX_VALUE
@@ -54,7 +57,7 @@ class ClientLink(
     if (reply.size < 16) throw LinkException("Bad handshake reply")
     val status = hs.readMessage(reply.copyOfRange(16, reply.size)).fromCbor<StatusResult>()
     if (status.advKey.isNotEmpty() && !status.advKey.contentEquals(dashcam.advKey)) {
-      peers.upsert(dashcam.copy(advKey = status.advKey, lastLan = status.lan.ifEmpty { dashcam.lastLan }))
+      peers.update(dashcam.id) { it.copy(advKey = status.advKey, lastLan = status.lan.ifEmpty { it.lastLan }) }
     }
     return Triple(reply.copyOf(16), hs.result(), status)
   }
@@ -63,9 +66,8 @@ class ClientLink(
     val (hs, body) = startKk(dashcam)
     val reply = postHs(hostPort, body)
     val (sessionId, result, _) = finishKk(dashcam, hs, reply)
-    val fresh = peers.find(dashcam.id) ?: dashcam
-    if (fresh.lastLan.firstOrNull() != hostPort) {
-      peers.upsert(fresh.copy(lastLan = (listOf(hostPort) + fresh.lastLan).distinct().take(4)))
+    if (peers.find(dashcam.id)?.lastLan?.firstOrNull() != hostPort) {
+      peers.update(dashcam.id) { it.copy(lastLan = (listOf(hostPort) + it.lastLan).distinct().take(4)) }
     }
     return openSocket(hostPort, sessionId, result, dashcam.id, scope)
   }
@@ -169,7 +171,12 @@ class ClientSession(
   suspend fun download(segment: SegmentInfo, fromChunk: Long = 0, sink: suspend (index: Long, bytes: ByteArray) -> Unit) {
     val hp = hostPort ?: throw LinkException("Files need a Wi-Fi link")
     val dl1 = Dl1Stream(result.exporterSecret, segment.id, segment.sizeBytes)
-    link.http.prepareGet("http://$hp/v1/files/${segment.id}?from=$fromChunk") { header(SESSION_HEADER, sessionId) }.execute {
+    link.http
+      .prepareGet("http://$hp/v1/files/${segment.id}?from=$fromChunk") {
+        header(SESSION_HEADER, sessionId)
+        timeout { socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MS }
+      }
+      .execute {
       if (it.status != HttpStatusCode.OK) throw LinkException("File not available")
       val ch = it.bodyAsChannel()
       val header = ByteArray(Dl1Stream.HEADER_LEN).also { h -> ch.readFully(h) }
@@ -181,6 +188,20 @@ class ClientSession(
         sink(i, dl1.openChunk(i, sealed))
       }
     }
+  }
+
+  /** Downloads an authenticated telemetry sidecar (`srt` or `jsonl`) using a distinct DL1 file id. */
+  suspend fun downloadSidecar(segmentId: String, kind: String, sizeBytes: Long): ByteArray {
+    require(kind == "srt" || kind == "jsonl") { "Unsupported sidecar kind: $kind" }
+    val hp = hostPort ?: throw LinkException("Files need a Wi-Fi link")
+    val resp =
+      link.http.get("http://$hp/v1/files/$segmentId/$kind") {
+        header(SESSION_HEADER, sessionId)
+        timeout { socketTimeoutMillis = DOWNLOAD_SOCKET_TIMEOUT_MS }
+      }
+    if (resp.status != HttpStatusCode.OK) throw LinkException("Sidecar $kind not available")
+    val dl1 = Dl1Stream(result.exporterSecret, "$segmentId.$kind", sizeBytes)
+    return dl1.decode(resp.body())
   }
 
   suspend fun thumbnail(segmentId: String): ByteArray? {
@@ -237,5 +258,6 @@ class ClientSession(
   companion object {
     const val SESSION_HEADER = "X-DL-Session"
     const val SIZE_HEADER = "X-DL-Size"
+    private const val DOWNLOAD_SOCKET_TIMEOUT_MS = 30_000L
   }
 }

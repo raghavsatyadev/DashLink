@@ -3,8 +3,12 @@ package io.github.raghavsatyadev.dashlink.update
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
 import java.io.File
@@ -17,8 +21,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Lets a `Dev` or `Git` Android Client pick a local DashLink APK and push it to the paired
- * Dashcam over Wi-Fi. Never instantiated in `Prod` builds (`BuildConfig.SELF_UPDATE_ENABLED`).
+ * Lets a `Dev` or `Git` Android Client pick a local DashLink APK and push it to the specific
+ * Dashcam for which the picker was opened, surviving process death via [SavedStateRegistry].
+ * Never instantiated in `Prod` builds (`BuildConfig.SELF_UPDATE_ENABLED`).
  */
 class AndroidApkPusher(
   private val activity: ComponentActivity,
@@ -27,19 +32,48 @@ class AndroidApkPusher(
   private val _state = MutableStateFlow(ApkPushState())
   override val state: StateFlow<ApkPushState> = _state.asStateFlow()
 
+  private var pendingDashcamId: String? = null
+
   private val picker =
     activity.registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-      if (uri != null) pushUri(uri)
+      val targetId = pendingDashcamId ?: restorePendingId()
+      pendingDashcamId = null
+      if (uri != null && !targetId.isNullOrBlank()) pushUri(targetId, uri)
     }
 
-  override fun pickAndPush() {
-    if (_state.value.busy) return
+  init {
+    val registry = activity.savedStateRegistry
+    registry.registerSavedStateProvider(SAVED_STATE_KEY) {
+      Bundle().apply { putString(KEY_PENDING_DASHCAM_ID, pendingDashcamId) }
+    }
+    activity.lifecycle.addObserver(
+      object : LifecycleEventObserver {
+        override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+          if (event == Lifecycle.Event.ON_CREATE) {
+            source.lifecycle.removeObserver(this)
+            if (pendingDashcamId == null) pendingDashcamId = restorePendingId()
+          }
+        }
+      }
+    )
+  }
+
+  private fun restorePendingId(): String? {
+    val registry = activity.savedStateRegistry
+    if (!registry.isRestored) return null
+    return registry.consumeRestoredStateForKey(SAVED_STATE_KEY)?.getString(KEY_PENDING_DASHCAM_ID)
+  }
+
+  override fun pickAndPush(dashcamId: String) {
+    if (_state.value.busy || dashcamId.isBlank()) return
+    pendingDashcamId = dashcamId
     picker.launch(arrayOf("application/vnd.android.package-archive", "application/octet-stream", "*/*"))
   }
 
-  private fun pushUri(uri: Uri) {
+  private fun pushUri(dashcamId: String, uri: Uri) {
     activity.lifecycleScope.launch {
-      _state.value = ApkPushState(busy = true, progress = 0f, message = "Preparing APK…")
+      val name = link().peers.value.firstOrNull { it.id == dashcamId }?.name ?: "Dashcam"
+      _state.value = ApkPushState(busy = true, progress = 0f, message = "Preparing APK for $name…")
       val temp = File(activity.cacheDir, "client-push-update.apk")
       try {
         val copied =
@@ -64,11 +98,11 @@ class AndroidApkPusher(
           return@launch
         }
         val versionCode = readVersionCode(temp)
-        _state.value = ApkPushState(busy = true, progress = 0f, message = "Sending APK to Dashcam…")
-        ApkUpdatePusher.pushFile(link(), temp, versionCode) { pct ->
-          _state.value = ApkPushState(busy = true, progress = pct, message = "Sending APK… ${(pct * 100).toInt()}%")
+        _state.value = ApkPushState(busy = true, progress = 0f, message = "Sending APK to $name…")
+        ApkUpdatePusher.pushFile(link(), dashcamId, temp, versionCode) { pct ->
+          _state.value = ApkPushState(busy = true, progress = pct, message = "Sending APK to $name… ${(pct * 100).toInt()}%")
         }
-        _state.value = ApkPushState(busy = false, progress = 1f, message = "Update sent and installed on Dashcam")
+        _state.value = ApkPushState(busy = false, progress = 1f, message = "Update sent and installed on $name")
       } catch (t: Throwable) {
         _state.value = ApkPushState(busy = false, message = t.message ?: "Failed to push APK update")
       } finally {
@@ -90,5 +124,10 @@ class AndroidApkPusher(
         }
         .getOrNull()
     return info?.longVersionCode ?: 1L
+  }
+
+  private companion object {
+    const val SAVED_STATE_KEY = "dashlink.apk_pusher"
+    const val KEY_PENDING_DASHCAM_ID = "pending_dashcam_id"
   }
 }

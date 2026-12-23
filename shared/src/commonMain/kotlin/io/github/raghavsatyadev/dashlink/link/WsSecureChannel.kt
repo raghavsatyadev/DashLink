@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** [SecureChannel] over a Ktor WebSocket (server or client side): one binary frame per message. */
 class WsSecureChannel(
@@ -93,7 +93,7 @@ class LinkPeer(
       }
     channel.send(CommandMsg(id, env).toCbor<LinkMessage>())
     return try {
-      withTimeout(timeoutMs) { waiter.await() }
+      withTimeoutOrNull(timeoutMs) { waiter.await() } ?: throw LinkException("Dashcam didn't answer")
     } finally {
       lock.withLock { pending.remove(id) }
     }

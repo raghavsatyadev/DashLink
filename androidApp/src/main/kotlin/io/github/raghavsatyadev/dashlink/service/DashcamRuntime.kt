@@ -23,6 +23,9 @@ object DashcamRuntime {
   /** Parks or resumes the running session; null while nothing records. Returns false if the car is moving. */
   @Volatile var parkRequest: (suspend (Boolean) -> Boolean)? = null
 
+  /** Triggers a locked event clip on the running session without restarting the foreground service. */
+  @Volatile var eventRequest: ((String) -> Boolean)? = null
+
   private var _config: MutableStateFlow<RecordingConfig>? = null
 
   fun config(context: Context): MutableStateFlow<RecordingConfig> =
@@ -67,7 +70,7 @@ class AndroidDashcamController(context: Context) : DashcamController {
   }
 
   override fun stop() {
-    if (!status.value.state.recording && status.value.sessionStartEpochMs == 0L) return
+    if (!status.value.state.recording && status.value.sessionStartEpochMs == 0L && DashcamRuntime.parkRequest == null) return
     app.startService(Intent(app, DashcamService::class.java).setAction(DashcamService.ACTION_STOP))
   }
 

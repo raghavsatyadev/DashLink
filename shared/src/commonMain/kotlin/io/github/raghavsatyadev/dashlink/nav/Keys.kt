@@ -35,7 +35,7 @@ import kotlinx.serialization.modules.polymorphic
 @Serializable data object DashScanPair : NavKey
 
 /** Short authentication string both phones show (and the dashcam reads aloud). */
-@Serializable data class DashConfirmCode(val sas: String) : NavKey
+@Serializable data class DashConfirmCode(val sas: String, val wasRecording: Boolean = false) : NavKey
 
 @Serializable data object DashReady : NavKey
 

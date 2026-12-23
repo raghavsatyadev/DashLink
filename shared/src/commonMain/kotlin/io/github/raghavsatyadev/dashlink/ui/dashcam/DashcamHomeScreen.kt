@@ -65,6 +65,7 @@ fun DashcamHomeScreen(
   onSettings: () -> Unit,
   showLauncherExit: Boolean = false,
   onOpenDefaultLauncher: () -> Unit = {},
+  storeWarning: String? = null,
 ) {
   val isRecording = status.state.recording
   val dotColor =
@@ -93,6 +94,9 @@ fun DashcamHomeScreen(
       IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
     },
   ) {
+    if (storeWarning != null) {
+      InfoCard("Pairing storage", storeWarning)
+    }
     InstrumentCard(shape = RoundedCornerShape(DefaultCardCorner)) {
       Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(

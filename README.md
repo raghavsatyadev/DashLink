@@ -39,7 +39,7 @@ DashLink ships two roles in one Kotlin Multiplatform / Compose Multiplatform cod
 - **Non-destructive video editor:** Trim, crop, and add timed highlight or privacy masks. Exports always save as a separate copy so original clips and their `.sha256` sidecars remain untouched for insurance or law enforcement.
 - **Old-phone survival suite:** Pure-black OLED blackout screen, 4-tier thermal step-down (bitrate, FPS, resolution, and cool-down pause), configurable driving and parking low-battery cutoffs, OEM background-survival guidance, and optional default HOME launcher mode.
 - **Night mode and telemetry:** Automatic low-light ladder (Android 15 `LowLightBoost` where supported, plus exposure and shutter-cap fallbacks) and 1 Hz GPS `.srt` / `.jsonl` sidecars with optional video burn-in.
-- **Optional self-hosted sync (Immich / WebDAV):** Opt-in backup of verified offloaded clips to your own Immich server or WebDAV share on home Wi-Fi and power. API keys and tokens are stored only in Keystore / DPAPI.
+- **Optional self-hosted sync (Immich / WebDAV):** Opt-in backup of verified offloaded clips and their GPS/speed files to your own WebDAV share (`.mp4`, `.srt`, `.jsonl`) or Immich server (`.mp4` plus GPS/speed metadata) on home Wi-Fi and power. API keys and tokens are stored only in Keystore / DPAPI.
 - **Companion-pushed silent updates (`Dev` / `Git` builds):** Push a signed DashLink APK from an Android or Desktop Companion over Wi-Fi to update the mounted Dashcam via `PackageInstaller` without taking it off the windshield.
 - **Light/Dark expressive theme and opt-in diagnostics:** One-tap Light/Dark theme switch with synced Android splash screen, plus optional on-device redacted crash logs that are never uploaded automatically.
 

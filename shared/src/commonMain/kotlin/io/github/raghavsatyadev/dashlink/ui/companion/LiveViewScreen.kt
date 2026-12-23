@@ -23,6 +23,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.dashlink.nav.CameraLens
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
+import io.github.raghavsatyadev.dashlink.sample.DashcamLinkState
 import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
@@ -42,9 +43,10 @@ fun LiveViewScreen(
   liveFrame: ImageBitmap? = null,
   statusNote: String? = null,
 ) {
+  val linkLabel = if (dashcam.link == DashcamLinkState.Connected) dashcam.transport.label else dashcam.link.label
   DashScaffold(
     title = "Live",
-    subtitle = "${dashcam.name} · ${dashcam.transport.label}",
+    subtitle = "${dashcam.name} · $linkLabel",
     onBack = onBack,
     bottomBar = { ActionBar("Save event", onSaveClip) },
   ) {

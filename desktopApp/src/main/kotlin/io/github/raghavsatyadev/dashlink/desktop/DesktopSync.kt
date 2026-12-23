@@ -1,7 +1,7 @@
 package io.github.raghavsatyadev.dashlink.desktop
 
 import io.github.raghavsatyadev.appkit.crypto.SecretStores
-import io.github.raghavsatyadev.dashlink.offload.OffloadEngine
+import io.github.raghavsatyadev.dashlink.offload.OffloadHub
 import io.github.raghavsatyadev.dashlink.pairing.DashLinkController
 import io.github.raghavsatyadev.dashlink.sync.SelfHostedSyncEngine
 import io.github.raghavsatyadev.dashlink.sync.SyncPrefsStore
@@ -20,7 +20,7 @@ fun desktopSync(
   dataDir: File,
   dev: Boolean,
   link: DashLinkController,
-  offload: OffloadEngine,
+  offload: OffloadHub,
 ): SelfHostedSyncEngine {
   val secrets = SecretStores.forThisComputer(File(dataDir, "sync-keys").toPath(), if (dev) "DashLink-sync-dev" else "DashLink-sync")
   val prefs = Preferences.userRoot().node(if (dev) "dashlink-dev/sync" else "dashlink/sync")
@@ -48,6 +48,6 @@ fun desktopSync(
       deviceId = { "dashlink-desktop-${link.myDeviceId.take(12)}" },
       isWifiAndCharging = { true },
     )
-  engine.watchOffload(offload.state)
+  engine.watchOffloadHub(offload.states)
   return engine
 }

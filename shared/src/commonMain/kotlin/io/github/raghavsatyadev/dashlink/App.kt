@@ -1,14 +1,18 @@
 package io.github.raghavsatyadev.dashlink
 
-import io.github.raghavsatyadev.dashlink.editor.VideoExporter
-import io.github.raghavsatyadev.dashlink.offload.OffloadController
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +27,7 @@ import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
+import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.nav.AppEnv
 import io.github.raghavsatyadev.dashlink.nav.AppNav
 import io.github.raghavsatyadev.dashlink.nav.AppNavDisplay
@@ -31,6 +36,7 @@ import io.github.raghavsatyadev.dashlink.nav.Home
 import io.github.raghavsatyadev.dashlink.nav.NavConfig
 import io.github.raghavsatyadev.dashlink.nav.Onboarding
 import io.github.raghavsatyadev.dashlink.nav.QrScanner
+import io.github.raghavsatyadev.dashlink.offload.OffloadHubController
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
 import io.github.raghavsatyadev.dashlink.recording.DashSetupController
@@ -62,7 +68,7 @@ fun App(
   link: LinkController? = null,
   qrScanner: QrScanner? = null,
   requestLinkPermissions: () -> Unit = {},
-  offload: OffloadController? = null,
+  offloadHub: OffloadHubController? = null,
   exporter: VideoExporter? = null,
   sync: SyncController? = null,
   apkPush: ApkPushController? = null,
@@ -93,7 +99,7 @@ fun App(
         link ?: FakeLinkController(),
         qrScanner,
         requestLinkPermissions,
-        offload,
+        offloadHub,
         exporter,
         sync ?: FakeSyncController(),
         apkPush,
@@ -115,7 +121,11 @@ fun App(
         val banner = sampleActive && !inSetup && nav.current != Blackout
         if (banner) {
           SampleModeBanner(
-            modifier = Modifier.statusBarsPadding(),
+            // The colour runs edge to edge; the text stays clear of a landscape camera cutout.
+            modifier =
+              Modifier.statusBarsPadding()
+                .background(MaterialTheme.colorScheme.tertiaryContainer)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
             active = true,
             onExit = {
               scope.launch {

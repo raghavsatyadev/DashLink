@@ -1,20 +1,23 @@
 package io.github.raghavsatyadev.dashlink.link
 
-import io.github.raghavsatyadev.appkit.lan.AddressKeeper
 import io.github.raghavsatyadev.appkit.lan.LanDiscovery
-import io.github.raghavsatyadev.appkit.lan.find
-import kotlin.coroutines.cancellation.CancellationException
+import kotlin.concurrent.Volatile
+import kotlin.jvm.Synchronized
 import kotlin.math.min
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
 
 /** What the Client device can do right now, for choosing transports. */
 data class TransportCaps(
@@ -35,7 +38,7 @@ sealed interface LinkState {
 
   data class Searching(val stage: LinkTransport) : LinkState
 
-  data class Connected(val transport: LinkTransport, val dashcamName: String) : LinkState
+  data class Connected(val transport: LinkTransport, val dashcamName: String, val peerId: String = "") : LinkState
 
   data class Waiting(val retryInMs: Long) : LinkState
 }
@@ -57,8 +60,9 @@ object LinkEscalation {
 }
 
 /**
- * Keeps the Client connected to its paired Dashcam, escalating through [LinkEscalation.plan] and
- * backing off between rounds. [AddressKeeper] keeps the saved LAN address fresh while disconnected.
+ * Keeps one [DashcamConnection] per paired Dashcam in sync with [PeerStore.peers]. LAN runs in
+ * parallel across all paired dashcams; BLE and hotspot are serialized for the shown dashcam through
+ * [RadioGate].
  */
 class ClientLinkManager(
   private val link: ClientLink,
@@ -68,109 +72,225 @@ class ClientLinkManager(
   private val ble: TransportAttempt? = null,
   private val hotspot: TransportAttempt? = null,
 ) {
-  private val _state = MutableStateFlow<LinkState>(LinkState.NotPaired)
-  val state: StateFlow<LinkState> = _state.asStateFlow()
+  private val _connections = MutableStateFlow<Map<String, DashcamConnection>>(emptyMap())
+  val connections: StateFlow<Map<String, DashcamConnection>> = _connections.asStateFlow()
 
-  private val _session = MutableStateFlow<ClientSession?>(null)
-  val session: StateFlow<ClientSession?> = _session.asStateFlow()
+  private val stateFlows = mutableMapOf<String, MutableStateFlow<LinkState>>()
+  private val sessionFlows = mutableMapOf<String, MutableStateFlow<ClientSession?>>()
+  private val perConnJobs = mutableMapOf<String, List<Job>>()
 
-  private var job: Job? = null
-  private val kick = MutableStateFlow(0)
+  private var syncJob: Job? = null
+  private var runScope: CoroutineScope? = null
 
-  fun dashcam(): PeerRecord? = peers.peers.value.firstOrNull { it.kind == PeerKind.Dashcam }
+  @Volatile private var foreground: Boolean = true
+  private var sleepJob: Job? = null
+  private val holds = mutableMapOf<String, Int>()
+
+  private val radioGate =
+    RadioGate(
+      activeDashcamId = peers.activeDashcamId,
+      fallbackActiveId = { dashcam()?.id },
+      hasOtherLanSession = { id -> hasOtherLanSession(id) },
+    )
+
+  fun dashcam(): PeerRecord? {
+    val dashcams = peers.peers.value.filter { it.kind == PeerKind.Dashcam }
+    val activeId = peers.activeDashcamId.value
+    return (if (activeId != null) dashcams.firstOrNull { it.id == activeId } else null) ?: dashcams.firstOrNull()
+  }
+
+  @Synchronized
+  fun state(id: String): StateFlow<LinkState> =
+    stateFlows.getOrPut(id) {
+      val initial = _connections.value[id]?.state?.value ?: initialLinkState(id)
+      MutableStateFlow(initial)
+    }.asStateFlow()
+
+  @Synchronized
+  fun session(id: String): StateFlow<ClientSession?> =
+    sessionFlows.getOrPut(id) { MutableStateFlow(_connections.value[id]?.session?.value) }.asStateFlow()
+
+  /** Selects which paired dashcam is shown and kicks its connection without closing others. */
+  fun selectDashcam(id: String) {
+    val target = peers.find(id) ?: return
+    if (target.kind != PeerKind.Dashcam) return
+    peers.setActiveDashcam(id)
+    kick(id)
+  }
 
   fun start(scope: CoroutineScope) {
-    if (job?.isActive == true) return
-    job =
-      scope.launch {
-        discovery?.let { d ->
-          val lost = _state.map { s -> if (s is LinkState.Connected) null else dashcam()?.let { MdnsTag.of(it.id) } }
-          AddressKeeper(lost, d, onFound = { svc ->
-              dashcam()?.let { peers.upsert(it.copy(lastLan = (listOf("${svc.host}:${svc.port}") + it.lastLan).distinct().take(4))) }
-            })
-            .start(this)
-        }
-        var failures = 0
-        while (isActive) {
-          val cam = dashcam()
-          if (cam == null) {
-            _state.value = LinkState.NotPaired
-            peers.peers.first { list -> list.any { it.kind == PeerKind.Dashcam } }
-            continue
-          }
-          val s = connectOnce(cam, this)
-          if (s != null) {
-            failures = 0
-            _session.value = s
-            _state.value = LinkState.Connected(s.transport, cam.name)
-            s.peer.closed.await()
-            _session.value = null
-            continue
-          }
-          val wait = LinkEscalation.backoffMs(failures++)
-          _state.value = LinkState.Waiting(wait)
-          val k = kick.value
-          withTimeoutOrNull(wait) { kick.first { it != k } }
-        }
+    if (syncJob?.isActive == true) return
+    val managerScope = CoroutineScope(scope.coroutineContext + SupervisorJob(scope.coroutineContext[Job]))
+    runScope = managerScope
+    syncJob =
+      managerScope.launch {
+        peers.peers
+          .map { list -> list.filter { it.kind == PeerKind.Dashcam }.map { it.id }.toSet() }
+          .distinctUntilChanged()
+          .collect { ids -> reconcileConnections(ids, managerScope) }
       }
+  }
+
+  fun kick(id: String) {
+    _connections.value[id]?.kick()
+  }
+
+  fun kickAll() {
+    _connections.value.values.forEach { it.kick() }
+  }
+
+  /** Closes the active session if it belongs to [peerId] and kicks reconnect. */
+  fun dropSession(peerId: String) {
+    _connections.value[peerId]?.drop()
   }
 
   /** Retry now instead of waiting out the backoff (pull-to-refresh, network change). */
   fun reconnectNow() {
-    kick.value++
+    kickAll()
+  }
+
+  /**
+   * Reports whether the UI is in the foreground. In the background, connections without an active
+   * [hold] (offload or Android Auto) are stopped after 30 s to save battery. Returning to foreground
+   * restarts all paired connections and kicks them immediately.
+   */
+  @Synchronized
+  fun setForeground(inForeground: Boolean) {
+    if (foreground == inForeground) return
+    foreground = inForeground
+    sleepJob?.cancel()
+    sleepJob = null
+    val scope = runScope ?: return
+    if (inForeground) {
+      _connections.value.values.forEach { it.start() }
+      kickAll()
+    } else {
+      scheduleBackgroundSleep(scope)
+    }
+  }
+
+  /** Keeps [dashcamId]'s connection alive while in background (e.g. active offload or Android Auto). */
+  @Synchronized
+  fun hold(dashcamId: String) {
+    if (dashcamId.isBlank()) return
+    holds[dashcamId] = (holds[dashcamId] ?: 0) + 1
+    _connections.value[dashcamId]?.let {
+      it.start()
+      it.kick()
+    }
+  }
+
+  /** Releases a previous [hold] on [dashcamId]. */
+  @Synchronized
+  fun release(dashcamId: String) {
+    val count = (holds[dashcamId] ?: 0) - 1
+    if (count <= 0) holds.remove(dashcamId) else holds[dashcamId] = count
+    if (!foreground && count <= 0) {
+      runScope?.let { scheduleBackgroundSleep(it) }
+    }
+  }
+
+  @Synchronized
+  private fun isHeld(dashcamId: String): Boolean = (holds[dashcamId] ?: 0) > 0
+
+  @Synchronized
+  private fun startIfActive(id: String, conn: DashcamConnection) {
+    if (_connections.value[id] === conn && (foreground || isHeld(id))) conn.start()
+  }
+
+  private fun scheduleBackgroundSleep(scope: CoroutineScope) {
+    sleepJob?.cancel()
+    sleepJob =
+      scope.launch {
+        delay(BACKGROUND_GRACE_MS)
+        val snapshot = _connections.value.entries.toList()
+        for ((id, conn) in snapshot) {
+          ensureActive()
+          if (foreground || isHeld(id)) continue
+          withContext(NonCancellable) {
+            conn.stop()
+            startIfActive(id, conn)
+          }
+        }
+      }
   }
 
   suspend fun stop() {
-    val active = job
-    job = null
-    active?.cancel()
-    _session.value?.close()
-    _session.value = null
-    if (_state.value is LinkState.Connected) {
-      _state.value = if (dashcam() == null) LinkState.NotPaired else LinkState.Waiting(0L)
-    }
+    sleepJob?.cancel()
+    sleepJob = null
+    syncJob?.cancel()
+    syncJob = null
+    // Taken now: a start() while the connections below close gets its own scope, which must survive.
+    val stoppedScope = runScope
+    runScope = null
+    val existing = _connections.value
+    _connections.value = emptyMap()
+    perConnJobs.values.flatten().forEach { it.cancel() }
+    perConnJobs.clear()
+    existing.values.forEach { it.close() }
+    resetAllFlows()
+    stoppedScope?.cancel()
   }
 
-  private suspend fun connectOnce(cam: PeerRecord, scope: CoroutineScope): ClientSession? {
-    for (stage in LinkEscalation.plan(caps())) {
-      _state.value = LinkState.Searching(stage)
-      val s =
-        try {
-          when (stage) {
-            LinkTransport.Lan -> lan(cam, scope)
-            LinkTransport.Ble -> ble?.attempt(cam, link, scope)
-            LinkTransport.Hotspot -> hotspot?.attempt(cam, link, scope)
-          }
-        } catch (e: CancellationException) {
-          throw e
-        } catch (_: Exception) {
-          null
-        }
-      if (s != null) return s
+  private suspend fun reconcileConnections(ids: Set<String>, scope: CoroutineScope) {
+    val current = _connections.value.toMutableMap()
+    val removed = current.keys - ids
+    for (id in removed) {
+      perConnJobs.remove(id)?.forEach { it.cancel() }
+      current.remove(id)?.close()
+      markRemoved(id)
     }
-    return null
+    val added = mutableListOf<Pair<String, DashcamConnection>>()
+    for (id in ids - current.keys) {
+      val conn = DashcamConnection(id, link, peers, discovery, scope, caps, ble, hotspot, radioGate)
+      current[id] = conn
+      val sFlow = mutableStateFlowFor(id, conn.state.value)
+      val sessFlow = mutableSessionFlowFor(id, conn.session.value)
+      perConnJobs[id] =
+        listOf(
+          scope.launch {
+            conn.state.collect { st ->
+              sessFlow.value = conn.session.value
+              sFlow.value = st
+            }
+          },
+          scope.launch { conn.session.collect { sessFlow.value = it } },
+        )
+      added += id to conn
+    }
+    _connections.value = current.toMap()
+    for ((id, conn) in added) startIfActive(id, conn)
   }
 
-  private suspend fun lan(cam: PeerRecord, scope: CoroutineScope): ClientSession? {
-    for (hp in cam.lastLan) {
-      withTimeoutOrNull(ATTEMPT_MS) {
-          try {
-            link.connectLan(cam, hp, scope)
-          } catch (e: CancellationException) {
-            throw e
-          } catch (_: Exception) {
-            null
-          }
-        }
-        ?.let {
-          return it
-        }
-    }
-    val found = discovery?.find(MdnsTag.of(cam.id)) ?: return null
-    return withTimeoutOrNull(ATTEMPT_MS) { link.connectLan(cam, "${found.host}:${found.port}", scope) }
+  @Synchronized
+  private fun mutableStateFlowFor(id: String, initial: LinkState): MutableStateFlow<LinkState> =
+    stateFlows.getOrPut(id) { MutableStateFlow(initial) }
+
+  @Synchronized
+  private fun mutableSessionFlowFor(id: String, initial: ClientSession?): MutableStateFlow<ClientSession?> =
+    sessionFlows.getOrPut(id) { MutableStateFlow(initial) }
+
+  @Synchronized
+  private fun markRemoved(id: String) {
+    sessionFlows[id]?.value = null
+    stateFlows[id]?.value = LinkState.NotPaired
   }
+
+  @Synchronized
+  private fun resetAllFlows() {
+    sessionFlows.values.forEach { it.value = null }
+    stateFlows.forEach { (id, flow) -> flow.value = initialLinkState(id) }
+  }
+
+  @Synchronized
+  private fun hasOtherLanSession(exceptId: String): Boolean =
+    _connections.value.any { (id, conn) -> id != exceptId && conn.state.value is LinkState.Connected } ||
+      holds.any { (id, count) -> id != exceptId && count > 0 }
+
+  private fun initialLinkState(id: String): LinkState =
+    if (peers.find(id)?.kind == PeerKind.Dashcam) LinkState.Waiting(0L) else LinkState.NotPaired
 
   private companion object {
-    const val ATTEMPT_MS = 6_000L
+    const val BACKGROUND_GRACE_MS = 30_000L
   }
 }

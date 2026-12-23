@@ -2,10 +2,7 @@ package io.github.raghavsatyadev.dashlink.service
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.PendingIntent
 import android.bluetooth.BluetoothDevice
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -17,14 +14,11 @@ import android.os.IBinder
 import android.os.PowerManager
 import android.os.UserManager
 import android.util.Log
-import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
-import io.github.raghavsatyadev.dashlink.MainActivity
-import io.github.raghavsatyadev.dashlink.R
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 import io.github.raghavsatyadev.dashlink.recording.DashcamState
 import io.github.raghavsatyadev.dashlink.recording.PreviewFrameEncoder
@@ -68,7 +62,7 @@ class DashcamService : LifecycleService() {
 
   override fun onCreate() {
     super.onCreate()
-    createChannel()
+    DashcamNotifications.createChannels(this)
   }
 
   override fun onBind(intent: Intent): IBinder? {
@@ -83,6 +77,27 @@ class DashcamService : LifecycleService() {
       stopRecording()
       return START_NOT_STICKY
     }
+    if (runJob != null) {
+      // Never re-run goForeground() with newly granted types or stopSelf() while recording is active.
+      val st = DashcamRuntime.status.value
+      runCatching {
+        ServiceCompat.startForeground(
+          this,
+          DashcamNotifications.RECORDING_ID,
+          DashcamNotifications.buildRecording(this, st.state.label, st.message),
+          activeTypes,
+        )
+      }
+      if (intent?.action == ACTION_TRIGGER_EVENT) {
+        session?.triggerEvent(intent.getStringExtra(EXTRA_EVENT_REASON) ?: "manual")
+      } else {
+        val s = session
+        if (s != null && s.isGivenUp) {
+          lifecycleScope.launch { s.resumeAfterGiveUp() }
+        }
+      }
+      return START_STICKY
+    }
     // Must happen right away for a startForegroundService() launch, before any slow work.
     if (!goForeground()) {
       stopSelf()
@@ -92,7 +107,6 @@ class DashcamService : LifecycleService() {
       session?.triggerEvent(intent.getStringExtra(EXTRA_EVENT_REASON) ?: "manual")
       return START_STICKY
     }
-    if (runJob != null) return START_STICKY
     if (stopJob != null) {
       startAfterStop = true
       return START_STICKY
@@ -105,6 +119,7 @@ class DashcamService : LifecycleService() {
   override fun onDestroy() {
     startAfterStop = false
     DashcamRuntime.parkRequest = null
+    DashcamRuntime.eventRequest = null
     runJob?.cancel()
     runJob = null
     teardownReceivers()
@@ -124,6 +139,7 @@ class DashcamService : LifecycleService() {
   }
 
   private fun startRecording() {
+    DashcamNotifications.cancelStoppedAlert(this)
     acquireWakeLock()
     registerReceivers()
     val config = DashcamRuntime.config(this)
@@ -149,6 +165,15 @@ class DashcamService : LifecycleService() {
         hub.start()
         // On the service's scope, so a Companion that disconnects can't cut a mode switch short.
         DashcamRuntime.parkRequest = { park -> lifecycleScope.async { hub.requestParked(park) }.await() }
+        DashcamRuntime.eventRequest = { reason ->
+          val active = session
+          if (active != null && DashcamRuntime.status.value.state.recording) {
+            active.triggerEvent(reason)
+            true
+          } else {
+            false
+          }
+        }
         s.start()
         launch { g.state.collect { s.onGovernor(it) } }
         launch { config.drop(1).collect { s.onConfigChanged() } }
@@ -170,6 +195,7 @@ class DashcamService : LifecycleService() {
   private fun stopRecording() {
     startAfterStop = false
     DashcamRuntime.parkRequest = null
+    DashcamRuntime.eventRequest = null
     if (stopJob != null) return
     val s = session
     val job = runJob
@@ -234,7 +260,12 @@ class DashcamService : LifecycleService() {
     if (types == activeTypes) return
     val st = DashcamRuntime.status.value
     runCatching {
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(st.state.label, st.message), types)
+        ServiceCompat.startForeground(
+          this,
+          DashcamNotifications.RECORDING_ID,
+          DashcamNotifications.buildRecording(this, st.state.label, st.message),
+          types,
+        )
         activeTypes = types
         Log.i(TAG, "foreground types now $types")
       }
@@ -248,19 +279,20 @@ class DashcamService : LifecycleService() {
    */
   private fun goForeground(): Boolean {
     val types = grantedTypes()
-    val notification = buildNotification(DashcamState.DRIVING.label, "")
+    val notification = DashcamNotifications.buildRecording(this, DashcamState.DRIVING.label, "")
     return try {
-      ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, types)
+      ServiceCompat.startForeground(this, DashcamNotifications.RECORDING_ID, notification, types)
       activeTypes = types
       true
     } catch (e: Exception) {
       // Sticky restart from the background: camera/mic types are while-in-use only.
       Log.w(TAG, "startForeground($types) refused", e)
       DashcamRuntime.status.update { it.copy(state = DashcamState.IDLE, message = "Open DashLink to resume recording") }
+      DashcamNotifications.postStoppedAlert(this)
       runCatching {
         ServiceCompat.startForeground(
           this,
-          NOTIFICATION_ID,
+          DashcamNotifications.RECORDING_ID,
           notification,
           ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE,
         )
@@ -388,47 +420,10 @@ class DashcamService : LifecycleService() {
     wakeLock = null
   }
 
-  private fun createChannel() {
-    val channel =
-      NotificationChannel(CHANNEL_ID, "Recording", NotificationManager.IMPORTANCE_LOW).apply {
-        description = "Shown while the dashcam is recording"
-        setShowBadge(false)
-      }
-    getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-  }
-
   private fun notify(title: String, text: String) {
     if (runJob == null) return
     val nm = getSystemService(NotificationManager::class.java)
-    runCatching { nm.notify(NOTIFICATION_ID, buildNotification(title, text)) }
-  }
-
-  private fun buildNotification(title: String, text: String): Notification {
-    val open =
-      PendingIntent.getActivity(
-        this,
-        0,
-        Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    val stop =
-      PendingIntent.getService(
-        this,
-        1,
-        Intent(this, DashcamService::class.java).setAction(ACTION_STOP),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-      )
-    return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setSmallIcon(R.drawable.ic_stat_dashlink)
-      .setContentTitle("DashLink · $title")
-      .setContentText(text.ifBlank { "Dashcam is running" })
-      .setOngoing(true)
-      .setOnlyAlertOnce(true)
-      .setCategory(NotificationCompat.CATEGORY_SERVICE)
-      .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-      .setContentIntent(open)
-      .addAction(0, "Stop", stop)
-      .build()
+    runCatching { nm.notify(DashcamNotifications.RECORDING_ID, DashcamNotifications.buildRecording(this, title, text)) }
   }
 
   private fun granted(permission: String) =
@@ -440,8 +435,6 @@ class DashcamService : LifecycleService() {
     const val ACTION_STOP = "io.github.raghavsatyadev.dashlink.action.STOP"
     const val ACTION_TRIGGER_EVENT = "io.github.raghavsatyadev.dashlink.action.TRIGGER_EVENT"
     const val EXTRA_EVENT_REASON = "reason"
-    private const val CHANNEL_ID = "recording"
-    private const val NOTIFICATION_ID = 42
     private const val TYPE_CHECK_MS = 5_000L
     private const val WAKE_TAG = "DashLink:recording"
   }

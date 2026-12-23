@@ -4,6 +4,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.dashlink.link.PeerKind
@@ -75,15 +76,30 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     val status by env.link.dashPairing.collectAsState()
     val dashStatus by env.dashcam.status.collectAsState()
     val permissions by env.dashSetup.permissions.collectAsState()
+    val wasRecording = rememberSaveable {
+      val cur = env.dashcam.status.value
+      cur.state.recording || cur.sessionStartEpochMs != 0L
+    }
     LaunchedEffect(Unit) {
-      // The scanner needs the camera; Blackout restarts recording when the owner comes back.
+      // The scanner needs the camera; onDispose restarts recording if the user backs out.
       env.dashcam.stop()
       // Keep Failed/Connecting so coming back from a failed confirm still shows why; only clear a finished pairing.
       if (env.link.dashPairing.value is DashPairStatus.Done) env.link.resetDashPairing()
     }
+    DisposableEffect(Unit) {
+      onDispose {
+        val stillPairing = nav.backStack.any { it is DashScanPair || it is DashConfirmCode || it is DashReady }
+        if (!stillPairing) {
+          env.link.resetDashPairing()
+          if (wasRecording && env.dashSetup.permissions.value[DashPermission.CAMERA] == true) {
+            env.dashcam.start()
+          }
+        }
+      }
+    }
     LaunchedEffect(status) {
       val s = status
-      if (s is DashPairStatus.ConfirmSas && nav.current is DashScanPair) nav.open(DashConfirmCode(s.sas))
+      if (s is DashPairStatus.ConfirmSas && nav.current is DashScanPair) nav.open(DashConfirmCode(s.sas, wasRecording))
     }
     LaunchedEffect(status, env.prefs.dashReady) {
       if (env.prefs.dashReady && status !is DashPairStatus.Connecting && status !is DashPairStatus.ConfirmSas) {
@@ -115,9 +131,12 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       when (status) {
         is DashPairStatus.Done ->
           if (nav.current is DashConfirmCode) {
+            // The scanner stopped recording and is gone by now, so resume here, whatever is tapped next.
+            if (key.wasRecording && env.dashSetup.permissions.value[DashPermission.CAMERA] == true) env.dashcam.start()
             if (nav.backStack.any { it is Onboarding }) {
               while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
             } else {
+              nav.backStack.removeAll { it is DashConfirmCode || it is DashScanPair }
               nav.open(DashReady)
             }
           }
@@ -164,6 +183,7 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
     val theme by env.prefs.theme.collectAsState()
     val homeEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
     val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
+    val storeWarning by env.link.pairingStoreWarning.collectAsState()
     DashcamHomeScreen(
       status = status,
       pairedCompanionCount = peers.count { it.kind == PeerKind.Client },
@@ -182,6 +202,7 @@ fun EntryProviderScope<NavKey>.dashcamEntries(nav: AppNav, env: AppEnv) {
       onSettings = { nav.open(Settings) },
       showLauncherExit = homeEnabled || isDefaultHome,
       onOpenDefaultLauncher = env.dashSetup::openDefaultLauncher,
+      storeWarning = storeWarning,
     )
   }
   entry<Blackout> {

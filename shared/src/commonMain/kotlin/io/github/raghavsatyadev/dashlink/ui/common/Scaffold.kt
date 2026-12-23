@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -88,6 +90,46 @@ fun DashScaffold(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        content = content,
+      )
+    }
+  }
+}
+
+/** Lazy-list variant of [DashScaffold] for screens with potentially hundreds of items. */
+@Composable
+fun DashLazyScaffold(
+  title: String,
+  onBack: (() -> Unit)?,
+  modifier: Modifier = Modifier,
+  subtitle: String? = null,
+  actions: @Composable RowScope.() -> Unit = {},
+  bottomBar: @Composable () -> Unit = {},
+  content: LazyListScope.() -> Unit,
+) {
+  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+  Scaffold(
+    modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
+    topBar = {
+      MediumFlexibleTopAppBar(
+        title = { Text(title) },
+        subtitle = subtitle?.let { { Text(it) } },
+        navigationIcon = {
+          if (onBack != null) {
+            IconButton(onClick = onBack) { Icon(DashIcons.Back, contentDescription = "Back") }
+          }
+        },
+        actions = actions,
+        scrollBehavior = scroll,
+      )
+    },
+    bottomBar = bottomBar,
+  ) { padding ->
+    Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
+      LazyColumn(
+        modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         content = content,
       )

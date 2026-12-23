@@ -128,10 +128,9 @@
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Front windshield"}
-    - {"action": "swipe_up"}
     - {"action": "assert_ui_text", "value": "Rear window"}
   visual_expectations:
-    - "Home hero card for Front windshield with storage bar and one primary Open Live View button"
+    - "Home tab row shows Front windshield and Rear window pills above the hero card"
     - "Live screen with 16:9 placeholder, LIVE badge and Front/Cabin toggle"
     - "Sample banner stays at the top without overlapping the top bar"
   forbidden_visuals:
@@ -233,3 +232,40 @@
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"
     - "Unhandled error banner or stacktrace visible on screen"
+
+- id: "dashlink_core_05_multi_dashcam_tabs"
+  project_id: "dashlink"
+  name: "Client: switch between dashcam tabs on Home without adding back stack entries"
+  journey: "core"
+  driver: "androidworld"
+  tier: "nightly"
+  precondition: "fresh_install"
+  target_surface: "android"
+  destructive: true
+  component_tags: ["DashcamTabs", "HomeScreen", "DashLink", "AndroidRuntime"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "tap_text_optional", "target": "Not now"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
+    - {"action": "tap_text", "target": "Skip"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
+    - {"action": "tap_text_optional", "target": "Explore with sample dashcams"}
+    - {"action": "wait", "value": "1.5"}
+    - {"action": "wait_for_ui_text", "value": "Front windshield"}
+    - {"action": "assert_ui_text", "value": "Highway NH48"}
+    - {"action": "tap_text", "target": "Rear window"}
+    - {"action": "wait", "value": "1"}
+    - {"action": "assert_ui_text", "value": "Night motion"}
+    - {"action": "tap_text", "target": "Front windshield"}
+    - {"action": "wait", "value": "1"}
+    - {"action": "assert_ui_text", "value": "Highway NH48"}
+  visual_expectations:
+    - "Scrollable pill tab bar appears at top of Home with status dots and 48 dp touch targets"
+    - "Switching tabs updates the hero card and latest clips immediately with no spinner"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Unhandled error banner or stacktrace visible on screen"
+    - "Old 'Other paired dashcams' list below the hero card"

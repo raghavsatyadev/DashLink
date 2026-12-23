@@ -51,6 +51,12 @@ class RecordingSession(
   private val dbScope = CoroutineScope(SupervisorJob() + dbDispatcher)
   private val pipelineLock = Mutex()
   private val restarts = RestartGuard(scope)
+  private val watchdog =
+    VideoSampleWatchdog(scope, { status.value.state }) {
+      Log.w(TAG, "no encoded video samples arriving; marking camera unavailable")
+      status.update { it.copy(state = DashcamState.IDLE, dualCameraActive = false, message = "Not recording: camera unavailable") }
+      scheduleRestart("camera unavailable")
+    }
 
   private val ledger =
     SegmentLedger(
@@ -89,6 +95,8 @@ class RecordingSession(
   @Volatile private var profileChangePending = false
   private var forcedProfile: VideoProfile? = null
   private var running = false
+  @Volatile var isGivenUp = false
+    private set
 
   /** Extra sinks attached to every pipeline this session builds (in addition to [EncodedRing]). */
   val extraSinks = mutableListOf<SampleSink>()
@@ -100,31 +108,18 @@ class RecordingSession(
       ledger.sidecars = value
     }
 
-  /** Motion / frame analysis hook forwarded to the active [CameraCaptureEngine]. */
   @Volatile
   var analysisSink: AnalysisSink? = null
-    set(value) {
-      field = value
-      pipeline?.camera?.analysisSink = value
-    }
+    set(value) { field = value; pipeline?.camera?.analysisSink = value }
 
-  /** Lightweight <= 5 fps Y-plane luma hook for `MotionDetector`. */
   @Volatile
   var lumaSink: LumaSink? = null
-    set(value) {
-      field = value
-      pipeline?.camera?.lumaSink = value
-    }
+    set(value) { field = value; pipeline?.camera?.lumaSink = value }
 
-  /** Camera2 AE exposure callback forwarded to `NightModeController`. */
   @Volatile
   var exposureSink: ExposureSink? = null
-    set(value) {
-      field = value
-      pipeline?.camera?.exposureSink = value
-    }
+    set(value) { field = value; pipeline?.camera?.exposureSink = value }
 
-  /** Latest 1 Hz telemetry snapshot provider for live burn-in [TelemetryOverlay]. */
   @Volatile var telemetrySample: (() -> TelemetrySample)? = null
 
   suspend fun start() {
@@ -154,16 +149,20 @@ class RecordingSession(
 
   suspend fun stop() {
     running = false
+    isGivenUp = false
+    watchdog.stop()
+    restarts.cancel()
     stopPipeline()
-    // Let the last closed-row upsert and quota pass finish before the service goes away.
     dbScope.coroutineContext.job.children.toList().joinAll()
     dbScope.cancel()
     markIdle()
   }
 
-  /** Bounded synchronous teardown for `DashcamService.onDestroy()` when stopped without `ACTION_STOP`. */
   fun stopImmediate() {
     running = false
+    isGivenUp = false
+    watchdog.stop()
+    restarts.cancel()
     val p = pipeline
     pipeline = null
     profileChangePending = false
@@ -309,11 +308,7 @@ class RecordingSession(
 
   private fun tuneLive(active: ActivePipeline, plan: PipelinePlan) {
     val tier = governor.tier
-    active.encoder.setBitrate(plan.bitrate)
-    active.camera.setAnalysisFps(ActivePipeline.analysisFpsFor(tier))
-    val nightLadder = active.camera.resolveNightLadder(nightOn, config.value.nightShutterCap)
-    active.camera.setTuning(CaptureTuning(fps = plan.fps, night = nightLadder, warm = tier >= ThermalTier.T1))
-    active.plan = plan
+    val nightLadder = active.tuneLive(plan, tier, nightOn, config.value.nightShutterCap)
     profileChangePending = active.needsBoundaryRebuild(plan)
     status.update { it.copy(state = plan.state, tier = tier, night = nightLadder) }
   }
@@ -335,6 +330,7 @@ class RecordingSession(
       val newWriter = SegmentWriter(segmentHost, cfg.segmentSeconds * 1000L, cfg.fragmentMs, audioWanted, plan.writeMode)
       newBus.addSink(newWriter)
       newBus.addSink(ring.newSink())
+      newBus.addSink(watchdog)
       extraSinks.forEach(newBus::addSink)
       val enc = VideoAudioEncoder(newBus, ::onPipelineError)
       if (audioWanted && !enc.startAudio(cfg.audioBitrate) { config.value.micMuted }) {
@@ -363,14 +359,11 @@ class RecordingSession(
         withContext(NonCancellable) {
           pipeline = null
           profileChangePending = false
-          withContext(Dispatchers.IO) {
-            enc.stop()
-            cabin?.stop()
-          }
-          active.release()
+          active.abortBind()
         }
         (bound.exceptionOrNull() as? CancellationException)?.let { throw it }
         status.update { it.copy(state = DashcamState.IDLE, dualCameraActive = false, message = msg) }
+        scheduleRestart(msg)
         return@withLock
       }
       if (!cam.dualCameraActive && cabin != null) {
@@ -379,6 +372,7 @@ class RecordingSession(
       }
       val nightLadder = cam.resolveNightLadder(nightOn, cfg.nightShutterCap)
       cam.setTuning(CaptureTuning(fps = plan.fps, night = nightLadder, warm = tier >= ThermalTier.T1))
+      watchdog.start()
       val fallback = selected.codec != cfg.codec || selected.profile != plan.profile
       status.update {
         it.copy(
@@ -413,7 +407,8 @@ class RecordingSession(
         forcedProfile = VideoProfile.HD
         scheduleRestart("FHD encoder failed")
       } else {
-        status.update { it.copy(message = "Video encoder failed to start") }
+        status.update { it.copy(state = DashcamState.IDLE, dualCameraActive = false, message = "Video encoder failed to start") }
+        scheduleRestart("HD encoder failed")
       }
       null
     }
@@ -421,6 +416,7 @@ class RecordingSession(
 
   private suspend fun stopPipeline() =
     pipelineLock.withLock {
+      watchdog.stop()
       val active = pipeline ?: return@withLock
       pipeline = null
       profileChangePending = false
@@ -433,18 +429,42 @@ class RecordingSession(
     if (running) applyState(force = true)
   }
 
+  /** Resumes immediately after a restart give-up (explicit user start or slow retry). */
+  suspend fun resumeAfterGiveUp() {
+    if (!isGivenUp) return
+    restarts.reset()
+    isGivenUp = false
+    running = true
+    status.update { it.copy(sessionStartEpochMs = System.currentTimeMillis(), message = "") }
+    restartPipeline()
+  }
+
   private fun scheduleRestart(reason: String) {
     restarts.schedule(
       reason = reason,
       onGiveUp = { count, why ->
         Log.e(TAG, "giving up after $count restarts ($why)")
         running = false
+        isGivenUp = true
         stopPipeline()
-        status.update { it.copy(state = DashcamState.IDLE, dualCameraActive = false, message = "Recorder keeps failing ($why). Restart DashLink.") }
+        status.update {
+          it.copy(
+            state = DashcamState.IDLE,
+            sessionStartEpochMs = 0,
+            dualCameraActive = false,
+            message = "Recorder keeps failing ($why). Retrying shortly…",
+          )
+        }
       },
       onRestart = { why ->
         Log.w(TAG, "restarting pipeline: $why")
         restartPipeline()
+      },
+      onSlowRetry = { why ->
+        if (isGivenUp) {
+          Log.w(TAG, "slow retry after give-up: $why")
+          resumeAfterGiveUp()
+        }
       },
     )
   }

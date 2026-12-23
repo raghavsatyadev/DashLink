@@ -93,3 +93,28 @@
     - "App crash dialog ('keeps stopping' / ANR)"
     - "Unhandled error banner or stacktrace visible on screen"
     - "Solid black square where the camera preview should be"
+
+- id: "dashlink_pairing_03_multi_dashcam_tabs"
+  project_id: "dashlink"
+  name: "Pairing: pair two dashcams, switch tabs, unpair shown one, restart keeps tab"
+  journey: "pairing"
+  driver: "androidworld"
+  tier: "manual_multi_device"
+  precondition: "two_paired_dashcams"
+  target_surface: "android"
+  destructive: false
+  component_tags: ["PeerStore", "ClientLinkManager", "DashcamTabs", "AndroidLink"]
+  steps:
+    - {"action": "launch"}
+    - {"action": "wait", "value": "2"}
+    - {"action": "assert_ui_text", "value": "Pair another dashcam"}
+    - {"action": "relaunch"}
+    - {"action": "wait", "value": "2"}
+  visual_expectations:
+    - "Two paired dashcams show as selectable pills; switching tabs does not disconnect the other"
+    - "Restart preserves the active dashcam tab"
+    - "Unpairing the shown dashcam selects the next paired dashcam and keeps saved clips on disk"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Offline dashcam showing 0% battery or Paused state"

@@ -3,6 +3,7 @@ package io.github.raghavsatyadev.dashlink.ui.companion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,12 +11,17 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -27,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,8 +46,8 @@ import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
+import io.github.raghavsatyadev.dashlink.ui.common.DashLazyScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
-import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
@@ -61,7 +68,7 @@ fun DashcamDetailScreen(
   parkRequest: ParkRequestState = ParkRequestState(),
 ) {
   val eventClips = clips.filter { it.kind != ClipKind.Loop }
-  DashScaffold(
+  DashLazyScaffold(
     title = dashcam.name,
     subtitle = dashcam.model,
     onBack = actions.onBack,
@@ -74,24 +81,44 @@ fun DashcamDetailScreen(
       Modifier.fillMaxSize()
         .sharedContainer(dashcamContainerKey(dashcam.id), fullScreen = true, backdrop = MaterialTheme.colorScheme.surface),
   ) {
-    DetailTabBar(
-      selected = tab,
-      eventCount = eventClips.size,
-      onSelect = actions.onTab,
-    )
+    item(key = "tabs") {
+      DetailTabBar(
+        selected = tab,
+        eventCount = eventClips.size,
+        onSelect = actions.onTab,
+      )
+    }
     when (tab) {
       DetailTab.Overview ->
-        DashcamOverviewTab(
-          dashcam = dashcam,
-          storage = storage,
-          parkRequest = parkRequest,
-          onLive = actions.onLive,
-          onPark = actions.onPark,
-          onOffload = actions.onOffload,
-          onOpenSettings = { actions.onSettings(SettingsSection.Recording) },
-        )
-      DetailTab.Clips -> ClipList(clips, emptyMessage = "No clips recorded yet.", onClip = actions.onClip)
-      DetailTab.Events -> ClipList(eventClips, emptyMessage = "No locked events or motion clips yet.", onClip = actions.onClip)
+        item(key = "overview") {
+          DashcamOverviewTab(
+            dashcam = dashcam,
+            storage = storage,
+            parkRequest = parkRequest,
+            onLive = actions.onLive,
+            onPark = actions.onPark,
+            onOffload = actions.onOffload,
+            onOpenSettings = { actions.onSettings(SettingsSection.Recording) },
+          )
+        }
+      DetailTab.Clips -> {
+        if (clips.isEmpty()) {
+          item(key = "empty-clips") { EmptyClipsCard("No clips recorded yet.") }
+        } else {
+          items(clips, key = { it.localPath ?: it.id }) { clip ->
+            InstrumentCard { ClipRow(clip = clip, onClick = { actions.onClip(clip) }) }
+          }
+        }
+      }
+      DetailTab.Events -> {
+        if (eventClips.isEmpty()) {
+          item(key = "empty-events") { EmptyClipsCard("No locked events or motion clips yet.") }
+        } else {
+          items(eventClips, key = { it.localPath ?: it.id }) { clip ->
+            InstrumentCard { ClipRow(clip = clip, onClick = { actions.onClip(clip) }) }
+          }
+        }
+      }
     }
   }
 }
@@ -140,21 +167,28 @@ private fun DetailTabBar(
     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
   ) {
     Row(
-      modifier = Modifier.fillMaxWidth().padding(4.dp),
+      modifier =
+        Modifier.fillMaxWidth()
+          .horizontalScroll(rememberScrollState())
+          .selectableGroup()
+          .padding(4.dp),
       horizontalArrangement = Arrangement.spacedBy(4.dp),
       verticalAlignment = Alignment.CenterVertically,
     ) {
       DetailTab.entries.forEach { t ->
         val isSelected = t == selected
         Surface(
-          onClick = { onSelect(t) },
-          modifier = Modifier.weight(1f),
+          modifier =
+            Modifier.widthIn(min = 96.dp)
+              .heightIn(min = 48.dp)
+              .clip(RoundedCornerShape(12.dp))
+              .selectable(selected = isSelected, onClick = { onSelect(t) }, role = Role.Tab),
           shape = RoundedCornerShape(12.dp),
           color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
           contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically,
           ) {
@@ -164,7 +198,6 @@ private fun DetailTabBar(
               fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
               maxLines = 1,
               softWrap = false,
-              overflow = TextOverflow.Ellipsis,
             )
             if (t == DetailTab.Events && eventCount > 0) {
               Surface(
@@ -195,43 +228,24 @@ private fun DetailTabBar(
 }
 
 @Composable
-internal fun ClipList(
-  clips: List<Clip>,
-  onClip: (Clip) -> Unit,
-  emptyMessage: String = "No clips here yet.",
-) {
-  if (clips.isEmpty()) {
-    InstrumentCard {
-      Column(
-        modifier = Modifier.fillMaxWidth().padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        Icon(
-          DashIcons.Videocam,
-          contentDescription = null,
-          tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-          modifier = Modifier.size(28.dp),
-        )
-        Text(
-          emptyMessage,
-          style = MaterialTheme.typography.bodyMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-    return
-  }
-
+private fun EmptyClipsCard(emptyMessage: String) {
   InstrumentCard {
-    clips.forEachIndexed { index, clip ->
-      ClipRow(clip = clip, onClick = { onClip(clip) })
-      if (index < clips.lastIndex) {
-        HorizontalDivider(
-          color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-          modifier = Modifier.padding(horizontal = 16.dp),
-        )
-      }
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(28.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Icon(
+        DashIcons.Videocam,
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        modifier = Modifier.size(28.dp),
+      )
+      Text(
+        emptyMessage,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
     }
   }
 }
@@ -343,4 +357,25 @@ private fun DetailClipsDarkPreview() =
 private fun DetailEventsLightPreview() =
   DashPreview(dark = false) {
     DashcamDetailScreen(sample, SampleData.clipsFor(sample.id), DetailTab.Events, DashcamDetailActions.None, sampleStorage)
+  }
+
+@Preview(fontScale = 2f, widthDp = 360)
+@Composable
+private fun DetailTabsLargeFontLightPreview() =
+  DashPreview(dark = false) {
+    DashcamDetailScreen(sample, SampleData.clipsFor(sample.id), DetailTab.Events, DashcamDetailActions.None, sampleStorage)
+  }
+
+@Preview(fontScale = 2f, widthDp = 360)
+@Composable
+private fun DetailTabsLargeFontDarkPreview() =
+  DashPreview(dark = true) {
+    DashcamDetailScreen(sample, SampleData.clipsFor(sample.id), DetailTab.Overview, DashcamDetailActions.None, sampleStorage)
+  }
+
+@Preview
+@Composable
+private fun DetailOfflineUnknownPreview() =
+  DashPreview(dark = true) {
+    DashcamDetailScreen(SampleData.offlineDashcam, emptyList(), DetailTab.Overview, DashcamDetailActions.None, StorageSummary())
   }

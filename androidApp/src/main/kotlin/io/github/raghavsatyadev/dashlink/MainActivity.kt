@@ -20,6 +20,9 @@ import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.dashlink.nav.DashScanPair
+import io.github.raghavsatyadev.dashlink.nav.Home
+import io.github.raghavsatyadev.dashlink.nav.OffloadQueue
+import io.github.raghavsatyadev.dashlink.offload.OffloadWorker
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 import io.github.raghavsatyadev.dashlink.pairing.LinkPermissions
 import io.github.raghavsatyadev.dashlink.pairing.QrScannerView
@@ -29,7 +32,8 @@ import io.github.raghavsatyadev.dashlink.survival.AndroidDashSetupController
 import io.github.raghavsatyadev.dashlink.survival.OemSettingsIntents
 import io.github.raghavsatyadev.dashlink.sync.AndroidSync
 import io.github.raghavsatyadev.dashlink.update.AndroidApkPusher
-import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
 
 class MainActivity : ComponentActivity() {
   // Registers a permission launcher, so it must exist before the activity reaches STARTED.
@@ -41,11 +45,12 @@ class MainActivity : ComponentActivity() {
     dashSetup.refresh()
   }
   private val apkPusher = if (BuildConfig.SELF_UPDATE_ENABLED) AndroidApkPusher(this) { link.controller } else null
-  private val navRequests = MutableSharedFlow<NavKey>(extraBufferCapacity = 1)
+  private val navChannel = Channel<NavKey>(Channel.BUFFERED)
+  private val navRequests = navChannel.receiveAsFlow()
   private val repairHold =
     RepairHold(enabled = { (application as DashLinkApp).prefs.role.value == AppRole.Dashcam }) {
       link.announcer.say(RepairHold.PROMPT)
-      navRequests.tryEmit(DashScanPair)
+      navChannel.trySend(DashScanPair)
     }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,6 +58,7 @@ class MainActivity : ComponentActivity() {
     installSplashScreen()
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
+    if (savedInstanceState == null) handleOffloadIntent(intent)
     val app = application as DashLinkApp
     dashSetup.refresh()
     setContent {
@@ -71,13 +77,25 @@ class MainActivity : ComponentActivity() {
         link = link.controller,
         qrScanner = { modifier, onText -> QrScannerView(modifier, onText) },
         requestLinkPermissions = linkPermissions::request,
-        offload = AndroidOffload.get(this),
+        offloadHub = AndroidOffload.get(this),
         exporter = Media3Exporter(this),
         sync = AndroidSync.get(this),
         apkPush = apkPusher,
         navRequests = navRequests,
       )
     }
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    handleOffloadIntent(intent)
+  }
+
+  private fun handleOffloadIntent(intent: Intent?) {
+    val dashcamId = intent?.getStringExtra(OffloadWorker.EXTRA_OFFLOAD_DASHCAM_ID)?.takeIf { it.isNotBlank() } ?: return
+    intent.removeExtra(OffloadWorker.EXTRA_OFFLOAD_DASHCAM_ID)
+    val paired = link.controller.peerStore.find(dashcamId) != null
+    navChannel.trySend(if (paired) OffloadQueue(dashcamId) else Home)
   }
 
   override fun onResume() {

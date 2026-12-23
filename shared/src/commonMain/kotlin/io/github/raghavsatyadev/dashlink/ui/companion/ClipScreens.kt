@@ -66,7 +66,7 @@ fun ClipPlayerScreen(
     bottomBar = { ActionBar("Edit a copy", onEdit, primaryEnabled = clip.localPath != null || player == null) },
   ) {
     ClipSurface(player, if (clip.localPath == null) "Download this clip to play it" else "Nucleus Media Player") {
-      if (player == null) Icon(DashIcons.Play, contentDescription = null, modifier = Modifier.align(Alignment.Center).padding(top = 48.dp))
+      if (player == null && clip.localPath != null) Icon(DashIcons.Play, contentDescription = null, modifier = Modifier.align(Alignment.Center).padding(top = 48.dp))
     }
     PlayerControls(player, position, onSeek)
     ListItem(

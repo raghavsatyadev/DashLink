@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 
 /**
@@ -27,16 +28,30 @@ internal class ActivePipeline(
   /** The profile or overlay [next] wants can't be retuned live: rebuild at the next clip boundary. */
   fun needsBoundaryRebuild(next: PipelinePlan): Boolean = next.profile != built.profile || next.overlay != built.overlay
 
-  /** Graceful async stop: camera stops drawing, encoders drain to EOS, buses flush. */
-  suspend fun stop() {
-    camera.unbind()
-    withContext(Dispatchers.IO) {
-      encoder.stop()
-      bus.flush()
-      cabin?.stop()
-    }
-    release()
+  /** Applies live bitrate, analysis FPS and night/thermal tuning; returns the active night ladder. */
+  fun tuneLive(next: PipelinePlan, tier: ThermalTier, nightOn: Boolean, shutterCap: Boolean): NightLadder? {
+    encoder.setBitrate(next.bitrate)
+    camera.setAnalysisFps(analysisFpsFor(tier))
+    val nightLadder = camera.resolveNightLadder(nightOn, shutterCap)
+    camera.setTuning(CaptureTuning(fps = next.fps, night = nightLadder, warm = tier >= ThermalTier.T1))
+    plan = next
+    return nightLadder
   }
+
+  /**
+   * Graceful async stop: camera stops drawing, encoders drain to EOS, buses flush. Not cancellable,
+   * so a Stop during a restart can't skip [release] and leak the camera.
+   */
+  suspend fun stop() =
+    withContext(NonCancellable) {
+      camera.unbind()
+      withContext(Dispatchers.IO) {
+        encoder.stop()
+        bus.flush()
+        cabin?.stop()
+      }
+      release()
+    }
 
   /** Bounded synchronous teardown for `DashcamService.onDestroy()`. */
   fun stopImmediate() {
@@ -62,6 +77,15 @@ internal class ActivePipeline(
     overlay?.close()
     bus.shutdown()
     cabin = null
+  }
+
+  /** Cleans up encoder, cabin and resources after a failed camera bind. */
+  suspend fun abortBind() {
+    withContext(Dispatchers.IO) {
+      encoder.stop()
+      cabin?.stop()
+    }
+    release()
   }
 
   companion object {

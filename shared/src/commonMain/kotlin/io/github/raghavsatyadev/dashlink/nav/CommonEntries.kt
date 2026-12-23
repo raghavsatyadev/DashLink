@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsSettingsSection
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
+import io.github.raghavsatyadev.dashlink.link.LinkState
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.recording.VideoProfile
 import io.github.raghavsatyadev.dashlink.ui.onboarding.DashLinkOnboardingActions
@@ -133,6 +134,12 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
     val aaPreviewWhileDriving by env.prefs.aaPreviewWhileDriving.collectAsState()
     val syncConfig by env.sync.config.collectAsState()
     val syncState by env.sync.state.collectAsState()
+    val peers by env.link.peers.collectAsState()
+    val activeId by env.link.activeDashcamId.collectAsState()
+    val dashcams = peers.filter { it.kind == PeerKind.Dashcam }
+    val targetPeer = (if (activeId != null) dashcams.firstOrNull { it.id == activeId } else null) ?: dashcams.firstOrNull()
+    val targetState = targetPeer?.let { env.link.linkState(it.id).collectAsState().value }
+    val targetOnline = targetPeer != null && (targetState as? LinkState.Connected)?.peerId == targetPeer.id
     val apkPushState = env.apkPush?.state?.collectAsState()?.value ?: ApkPushState()
     val homeLauncherEnabled by env.dashSetup.homeLauncherEnabled.collectAsState()
     val isDefaultHome by env.dashSetup.isDefaultHome.collectAsState()
@@ -146,7 +153,9 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         aaPreviewWhileDriving = aaPreviewWhileDriving,
         syncConfig = syncConfig,
         syncState = syncState,
-        canPushApkUpdate = env.apkPush != null,
+        canPushApkUpdate = env.apkPush != null && targetPeer != null,
+        apkPushTargetName = targetPeer?.name,
+        apkPushTargetOnline = targetOnline,
         apkPushState = apkPushState,
         homeLauncherEnabled = homeLauncherEnabled,
         isDefaultHome = isDefaultHome,
@@ -172,7 +181,7 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
         onSaveSync = env.sync::saveConfig,
         onClearSyncCredential = env.sync::clearCredential,
         onSyncNow = env.sync::syncNow,
-        onPushApkUpdate = { env.apkPush?.pickAndPush() },
+        onPushApkUpdate = { targetPeer?.let { env.apkPush?.pickAndPush(it.id) } },
         onReplayOnboarding = {
           env.prefs.resetOnboarding()
           nav.resetTo(Onboarding)
@@ -189,14 +198,22 @@ fun EntryProviderScope<NavKey>.commonEntries(nav: AppNav, env: AppEnv) {
   entry<About> {
     val role by env.prefs.role.collectAsState()
     val isClient = !env.platform.canBeDashcam || role != AppRole.Dashcam
-    val push = env.apkPush?.takeIf { isClient }
+    val peers by env.link.peers.collectAsState()
+    val activeId by env.link.activeDashcamId.collectAsState()
+    val dashcams = peers.filter { it.kind == PeerKind.Dashcam }
+    val targetPeer = (if (activeId != null) dashcams.firstOrNull { it.id == activeId } else null) ?: dashcams.firstOrNull()
+    val targetState = targetPeer?.let { env.link.linkState(it.id).collectAsState().value }
+    val targetOnline = targetPeer != null && (targetState as? LinkState.Connected)?.peerId == targetPeer.id
+    val push = env.apkPush?.takeIf { isClient && targetPeer != null }
     val pushState = push?.state?.collectAsState()?.value ?: ApkPushState()
     AboutScreen(
       versionName = env.versionName,
       onCheckForUpdates = env.checkForUpdates,
       onBack = nav::back,
-      onPushDashcamApk = push?.let { it::pickAndPush },
+      onPushDashcamApk = push?.let { controller -> targetPeer?.let { peer -> { controller.pickAndPush(peer.id) } } },
       apkPushState = pushState,
+      apkPushTargetName = targetPeer?.name,
+      apkPushTargetOnline = targetOnline,
     )
   }
 }

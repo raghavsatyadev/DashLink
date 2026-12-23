@@ -8,15 +8,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import io.github.raghavsatyadev.dashlink.link.PeerKind
+import io.github.raghavsatyadev.dashlink.link.LinkState
 import io.github.raghavsatyadev.dashlink.pairing.ClientPairStatus
 import io.github.raghavsatyadev.dashlink.pairing.LinkUiMapping
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.SampleData
+import io.github.raghavsatyadev.dashlink.ui.common.MissingResourceScreen
 import io.github.raghavsatyadev.dashlink.ui.common.decodeJpegImageBitmap
 import io.github.raghavsatyadev.dashlink.ui.companion.CompanionWelcomeScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.MountAlignmentScreen
@@ -74,7 +76,7 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
               if (nav.backStack.any { it is Onboarding }) {
                 while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
               } else {
-                finishPairing(nav, env)
+                finishPairing(nav, env, s.dashcam.id)
               }
             }
           else -> {}
@@ -101,22 +103,36 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
     )
   }
   entry<PairConfirmCode> { key ->
+    var answered by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(Unit) {
       env.link.clientPairing.collect { s ->
-        if (s is ClientPairStatus.Failed && nav.current is PairConfirmCode) nav.open(PairWaiting)
+        if (s is ClientPairStatus.Failed && nav.current is PairConfirmCode) {
+          answered = true
+          nav.replace(PairWaiting)
+        }
+      }
+    }
+    DisposableEffect(Unit) {
+      onDispose {
+        if (!answered && nav.current !is PairConfirmCode && nav.current !is PairWaiting) {
+          env.link.confirmSas(false)
+        }
       }
     }
     PairConfirmCodeScreen(
       key.sas,
       onMatch = {
+        answered = true
         env.link.confirmSas(true)
-        nav.open(PairWaiting)
+        nav.replace(PairWaiting)
       },
       onMismatch = {
+        answered = true
         env.link.confirmSas(false)
         backToQr(nav)
       },
       onBack = {
+        answered = true
         env.link.confirmSas(false)
         backToQr(nav)
       },
@@ -125,11 +141,12 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
   entry<PairWaiting> {
     val status by env.link.clientPairing.collectAsState()
     LaunchedEffect(status) {
-      if (status is ClientPairStatus.Done && nav.current is PairWaiting) {
+      val done = status as? ClientPairStatus.Done
+      if (done != null && nav.current is PairWaiting) {
         if (nav.backStack.any { it is Onboarding }) {
           while (nav.current !is Onboarding && nav.backStack.size > 1) nav.back()
         } else {
-          finishPairing(nav, env)
+          finishPairing(nav, env, done.dashcam.id)
         }
       }
     }
@@ -151,21 +168,27 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
     )
   }
   entry<MountAlignment> { key ->
+    val dashcam = dashcamForOrNull(env, key.dashcamId)
+    if (dashcam == null) {
+      MissingResourceScreen("Dashcam not found", "This dashcam is no longer paired.", onBack = nav::back)
+      return@entry
+    }
     val peers by env.link.peers.collectAsState()
     val isReal = peers.any { it.id == key.dashcamId }
     var frame by remember(key.dashcamId) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(key.dashcamId, isReal) {
-      if (!isReal) {
+    val connected = isConnectedTo(env, key.dashcamId)
+    LaunchedEffect(key.dashcamId, isReal, connected) {
+      if (!isReal || !connected) {
         frame = null
         return@LaunchedEffect
       }
-      env.link.previewFrames.collect { preview ->
+      env.link.previewFrames(key.dashcamId).collect { preview ->
         val decoded = withContext(Dispatchers.Default) { decodeJpegImageBitmap(preview.jpeg) }
         if (decoded != null) frame = decoded
       }
     }
     MountAlignmentScreen(
-      dashcamName = dashcamFor(env, key.dashcamId).name,
+      dashcamName = dashcam.name,
       onDone = nav::back,
       onBack = nav::back,
       liveFrame = frame,
@@ -173,12 +196,12 @@ internal fun EntryProviderScope<NavKey>.clientPairingEntries(nav: AppNav, env: A
   }
 }
 
-/** Pairing is done: Home becomes the root, then framing opens on top of it. */
-private fun finishPairing(nav: AppNav, env: AppEnv) {
-  val id = env.link.peers.value.lastOrNull { it.kind == PeerKind.Dashcam }?.id
+/** Pairing is done: select the new dashcam, make Home the root, then open framing on top of it. */
+private fun finishPairing(nav: AppNav, env: AppEnv, dashcamId: String) {
   env.link.startClient()
+  env.link.selectDashcam(dashcamId)
   nav.resetTo(Home)
-  if (id != null) nav.open(MountAlignment(id))
+  if (env.link.peers.value.any { it.id == dashcamId }) nav.open(MountAlignment(dashcamId))
 }
 
 /** Pops back to the QR screen, which then shows a fresh code. */
@@ -186,11 +209,21 @@ private fun backToQr(nav: AppNav) {
   while (nav.current !is ShowPairQr && nav.backStack.size > 1) nav.back()
 }
 
-/** A paired Dashcam from the real link, or the sample one with that id (sample mode, previews). */
+/** True while the live link is to this Dashcam, so another one's data is never shown as its own. */
 @Composable
-internal fun dashcamFor(env: AppEnv, id: String): Dashcam {
+internal fun isConnectedTo(env: AppEnv, dashcamId: String): Boolean {
+  val state by env.link.linkState(dashcamId).collectAsState()
+  return (state as? LinkState.Connected)?.peerId == dashcamId
+}
+
+/** A paired Dashcam from the real link, or the sample one when [id] is a sample id; null otherwise. */
+@Composable
+internal fun dashcamForOrNull(env: AppEnv, id: String): Dashcam? {
+  if (isSample(id)) return SampleData.dashcam(id)
   val peers by env.link.peers.collectAsState()
-  val state by env.link.linkState.collectAsState()
-  val status by env.link.dashcamStatus.collectAsState()
-  return peers.firstOrNull { it.id == id }?.let { LinkUiMapping.dashcam(it, state, status) } ?: SampleData.dashcam(id)
+  val peer = peers.firstOrNull { it.id == id } ?: return null
+  val state by env.link.linkState(id).collectAsState()
+  val status by env.link.status(id).collectAsState()
+  val lastSeen by env.link.lastSeenMs(id).collectAsState()
+  return LinkUiMapping.dashcam(peer, state, status, lastSeen)
 }

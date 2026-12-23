@@ -104,7 +104,16 @@ class SegmentInfo(
   val sha256Hex: String = "",
   /** `LOOP`, `EVENT` or `PARKING`. */
   val category: String = "LOOP",
+  /** Available telemetry sidecars (`srt`, `jsonl`) and their byte sizes; empty on older Dashcams. */
+  val sidecars: Map<String, Long> = emptyMap(),
 )
+
+@Serializable
+class ListSegmentsPayload(val offset: Int = 0, val limit: Int = DEFAULT_LIMIT) {
+  companion object {
+    const val DEFAULT_LIMIT = 200
+  }
+}
 
 @Serializable class ListSegmentsResult(val segments: List<SegmentInfo>)
 

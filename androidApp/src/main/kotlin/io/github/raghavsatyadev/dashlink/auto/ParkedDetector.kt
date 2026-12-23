@@ -12,15 +12,20 @@ import androidx.core.content.ContextCompat
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.DashLinkApp
 import io.github.raghavsatyadev.dashlink.link.LinkState
+import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 import io.github.raghavsatyadev.dashlink.service.DashcamRuntime
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -64,20 +69,30 @@ class ParkedDetector(private val carContext: CarContext) {
       }
     }
 
+  @OptIn(ExperimentalCoroutinesApi::class)
   fun start(scope: CoroutineScope) {
     if (job?.isActive == true) return
     registerCarHardwareSpeed()
     val prefs = (app as? DashLinkApp)?.prefs
     val link = AndroidLink.get(app)
+    val remoteFlow =
+      combine(link.controller.peers, link.controller.activeDashcamId) { peers, active ->
+          val dashcams = peers.filter { it.kind == PeerKind.Dashcam }
+          (if (active != null) dashcams.firstOrNull { it.id == active } else null)?.id ?: dashcams.firstOrNull()?.id
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { id ->
+          if (id == null) flowOf(LinkState.NotPaired to null)
+          else combine(link.controller.linkState(id), link.controller.status(id)) { st, stat -> st to stat }
+        }
     job =
       scope.launch {
         launch {
           combine(
               prefs?.role ?: MutableStateFlow(null),
               DashcamRuntime.status,
-              link.controller.linkState,
-              link.controller.dashcamStatus,
-            ) { role, local, linkState, remote ->
+              remoteFlow,
+            ) { role, local, (linkState, remote) ->
               when (role) {
                 AppRole.Dashcam -> if (local.gpsFix) local.speedMps else null
                 else -> if (linkState is LinkState.Connected && remote?.gpsFix == true) remote.speedMps else null

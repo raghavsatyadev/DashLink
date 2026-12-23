@@ -61,8 +61,8 @@ internal fun ViewfinderReticle(recording: Boolean, modifier: Modifier = Modifier
     } else 0f
 
   Canvas(modifier) {
-    val inset = 22.dp.toPx()
-    val arm = 18.dp.toPx()
+    val inset = 10.dp.toPx()
+    val arm = 12.dp.toPx()
     val stroke = 1.5.dp.toPx()
     val bracketColor = Color.White.copy(alpha = 0.28f)
     val tickColor = Color.White.copy(alpha = 0.16f)
@@ -117,8 +117,9 @@ internal fun ViewfinderReticle(recording: Boolean, modifier: Modifier = Modifier
       )
     }
 
-    drawLine(tickColor, Offset(inset, midY), Offset(inset + 10.dp.toPx(), midY), stroke, StrokeCap.Round)
-    drawLine(tickColor, Offset(w - inset - 10.dp.toPx(), midY), Offset(w - inset, midY), stroke, StrokeCap.Round)
+    val tick = 5.dp.toPx()
+    drawLine(tickColor, Offset(inset, midY), Offset(inset + tick, midY), stroke, StrokeCap.Round)
+    drawLine(tickColor, Offset(w - inset - tick, midY), Offset(w - inset, midY), stroke, StrokeCap.Round)
     drawLine(tickColor, Offset(midX - 8.dp.toPx(), midY), Offset(midX + 8.dp.toPx(), midY), stroke, StrokeCap.Round)
     drawLine(tickColor, Offset(midX, midY - 8.dp.toPx()), Offset(midX, midY + 8.dp.toPx()), stroke, StrokeCap.Round)
   }

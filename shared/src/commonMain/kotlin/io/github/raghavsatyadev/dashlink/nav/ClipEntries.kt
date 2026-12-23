@@ -1,23 +1,37 @@
 package io.github.raghavsatyadev.dashlink.nav
 
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.raghavsatyadev.dashlink.editor.ExportState
+import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.offload.LibraryNames
 import io.github.raghavsatyadev.dashlink.offload.LocalClip
 import io.github.raghavsatyadev.dashlink.offload.formatLocalTime
 import io.github.raghavsatyadev.dashlink.sample.Clip
 import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.sample.SampleData
+import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
+import io.github.raghavsatyadev.dashlink.ui.common.MissingResourceScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.ClipPlayerRoute
 import io.github.raghavsatyadev.dashlink.ui.companion.OffloadQueueScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.StorageSummary
@@ -25,69 +39,141 @@ import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorRoute
 import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** Holds [ClipEditorState] and the active export job across configuration changes (rotation). */
+internal class ClipEditorViewModel(initialDurationMs: Long) : ViewModel() {
+  val state = ClipEditorState(initialDurationMs)
+  private var exportJob: Job? = null
+
+  fun startExport(local: LocalClip, exporter: VideoExporter) {
+    if (state.export is ExportState.Running) return
+    exportJob =
+      viewModelScope.launch {
+        state.export = ExportState.Running(0f)
+        state.export =
+          try {
+            ExportState.Done(exporter.export(local, state.spec()) { state.export = ExportState.Running(it) })
+          } catch (e: CancellationException) {
+            state.export = ExportState.Idle
+            throw e
+          } catch (e: Exception) {
+            ExportState.Failed(e.message ?: "Export failed")
+          }
+      }
+  }
+
+  fun cancelExport() {
+    exportJob?.cancel()
+    exportJob = null
+    if (state.export is ExportState.Running) state.export = ExportState.Idle
+  }
+}
+
+private sealed interface ClipLookup {
+  data object Loading : ClipLookup
+
+  data class Found(val clip: Clip, val local: LocalClip?) : ClipLookup
+
+  data object Missing : ClipLookup
+}
 
 /** Player, editor and offload queue. Real Dashcams read the local clip library; sample ones use SampleData. */
 fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
   entry<ClipPlayer> { key ->
     var position by rememberSaveable { mutableStateOf(0f) }
     var telemetry by rememberSaveable { mutableStateOf(false) }
-    ClipPlayerRoute(
-      clipFor(env, key.dashcamId, key.segmentId),
-      telemetry,
-      onTelemetry = { telemetry = it },
-      position = position,
-      onSeek = { position = it },
-      onEdit = { nav.open(ClipEditor(key.dashcamId, key.segmentId)) },
-      onBack = nav::back,
-    )
+    when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
+      ClipLookup.Loading -> DashScaffold(title = "Clip", onBack = nav::back) {}
+      ClipLookup.Missing ->
+        MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
+      is ClipLookup.Found ->
+        ClipPlayerRoute(
+          lookup.clip,
+          telemetry,
+          onTelemetry = { telemetry = it },
+          position = position,
+          onSeek = { position = it },
+          onEdit = { nav.open(ClipEditor(key.dashcamId, key.segmentId)) },
+          onBack = nav::back,
+        )
+    }
   }
   entry<ClipEditor> { key ->
-    val clip = clipFor(env, key.dashcamId, key.segmentId)
-    val local = remember(clip.localPath) { localFor(env, key.dashcamId, clip) }
-    val state = remember(clip.id) { ClipEditorState(clip.durationSec * 1000L) }
-    val scope = rememberCoroutineScope()
-    val exporter = env.exporter
-    val reason =
-      when {
-        local == null -> "Download this clip before editing it. Sample clips can't be exported."
-        exporter == null -> "Export isn't available on this device."
-        else -> exporter.unavailableReason()
-      }
-    ClipEditorRoute(
-      clip,
-      state,
-      reason,
-      onSaveCopy = {
-        if (local != null && exporter != null && state.export !is ExportState.Running) {
-          scope.launch {
-            state.export = ExportState.Running(0f)
-            state.export =
-              try {
-                ExportState.Done(exporter.export(local, state.spec()) { state.export = ExportState.Running(it) })
-              } catch (e: CancellationException) {
-                throw e
-              } catch (e: Exception) {
-                ExportState.Failed(e.message ?: "Export failed")
-              }
-          }
+    when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
+      ClipLookup.Loading -> DashScaffold(title = "Edit a copy", onBack = nav::back) {}
+      ClipLookup.Missing ->
+        MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
+      is ClipLookup.Found -> {
+        val clip = lookup.clip
+        val local = lookup.local
+        val vm = viewModel(key = "editor:${key.dashcamId}:${key.segmentId}") { ClipEditorViewModel(clip.durationSec * 1000L) }
+        val state = vm.state
+        val exporter = env.exporter
+        var confirmCancel by remember { mutableStateOf(false) }
+        val exporting = state.export is ExportState.Running
+        if (LocalNavigationEventDispatcherOwner.current != null) {
+          NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = exporting,
+            onBackCompleted = { confirmCancel = true },
+          )
         }
-      },
-      onBack = nav::back,
-    )
+        val requestBack = {
+          if (exporting) confirmCancel = true else nav.back()
+        }
+        val reason =
+          when {
+            local == null -> "Download this clip before editing it. Sample clips can't be exported."
+            exporter == null -> "Export isn't available on this device."
+            else -> exporter.unavailableReason()
+          }
+        ClipEditorRoute(
+          clip,
+          state,
+          reason,
+          onSaveCopy = {
+            if (local != null && exporter != null) vm.startExport(local, exporter)
+          },
+          onBack = requestBack,
+        )
+        if (confirmCancel) {
+          AlertDialog(
+            onDismissRequest = { confirmCancel = false },
+            title = { Text("Stop saving this copy?") },
+            text = { Text("The copy being saved will be cancelled.") },
+            confirmButton = {
+              TextButton(
+                onClick = {
+                  confirmCancel = false
+                  vm.cancelExport()
+                  nav.back()
+                }
+              ) {
+                Text("Stop")
+              }
+            },
+            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text("Keep saving") } },
+          )
+        }
+      }
+    }
   }
   entry<OffloadQueue> { key ->
+    val dashcam = dashcamForOrNull(env, key.dashcamId)
     val offload = env.offloadFor(key.dashcamId)
     val state by offload.state.collectAsState()
     val keepLocked by offload.keepLocked.collectAsState()
     OffloadQueueScreen(
-      state,
-      keepLocked,
+      state = state,
+      keepLocked = keepLocked,
       onKeepLocked = offload::setKeepLocked,
       onStartAll = offload::startAll,
       onPause = offload::pause,
       onBack = nav::back,
+      dashcamName = dashcam?.name,
     )
   }
 }
@@ -98,12 +184,14 @@ internal fun clipsFor(env: AppEnv, dashcamId: String): List<Clip> {
   if (isSample(dashcamId)) return SampleData.clipsFor(dashcamId)
   val offload = env.offloadFor(dashcamId)
   val state by offload.state.collectAsState()
-  val name = dashcamFor(env, dashcamId).name
-  val clips by
-    produceState(emptyList<Clip>(), name, state.entries.count { it.status.ordinal >= 2 }) {
-      value = withContext(Dispatchers.Default) { libraryClips(env, name).map { it.toClip(dashcamId) } }
-    }
-  return clips
+  val folderName = env.link.clipFolderName(dashcamId) ?: dashcamForOrNull(env, dashcamId)?.name ?: return emptyList()
+  return key(dashcamId) {
+    val clips by
+      produceState(emptyList<Clip>(), folderName, state.entries.count { it.status.ordinal >= 2 }) {
+        value = withContext(Dispatchers.Default) { libraryClips(env, folderName).map { it.toClip(dashcamId) } }
+      }
+    clips
+  }
 }
 
 /** Storage tab numbers for a Dashcam. */
@@ -112,11 +200,12 @@ internal fun storageFor(env: AppEnv, dashcamId: String, clips: List<Clip>): Stor
   val offload = env.offloadFor(dashcamId)
   val state by offload.state.collectAsState()
   val keepLocked by offload.keepLocked.collectAsState()
-  val status by env.link.dashcamStatus.collectAsState()
+  val status by env.link.status(dashcamId).collectAsState()
+  val connected = isConnectedTo(env, dashcamId)
   val library = offload.library()
   val free by produceState(-1L, library, state.freedBytes) { value = withContext(Dispatchers.Default) { library?.freeBytes() ?: -1L } }
   return StorageSummary(
-    dashcamFreeBytes = if (isSample(dashcamId)) 24_000_000_000L else status?.freeBytes ?: -1,
+    dashcamFreeBytes = if (isSample(dashcamId)) 24_000_000_000L else status?.takeIf { connected }?.freeBytes ?: -1,
     libraryPath = library?.rootPath,
     libraryFreeBytes = free,
     localClips = clips.count { it.offloaded },
@@ -126,21 +215,26 @@ internal fun storageFor(env: AppEnv, dashcamId: String, clips: List<Clip>): Stor
 }
 
 @Composable
-private fun clipFor(env: AppEnv, dashcamId: String, segmentId: String): Clip {
-  if (isSample(dashcamId)) return SampleData.clip(segmentId)
+private fun rememberClipLookup(env: AppEnv, dashcamId: String, segmentId: String): ClipLookup {
+  if (isSample(dashcamId)) return ClipLookup.Found(SampleData.clip(segmentId), null)
   val library = env.offloadFor(dashcamId).library()
-  return remember(segmentId) { library?.find(segmentId)?.toClip(dashcamId) } ?: SampleData.clip(segmentId)
+  val folder = env.link.clipFolderName(dashcamId) ?: dashcamForOrNull(env, dashcamId)?.folderName
+  val result by
+    produceState<ClipLookup>(ClipLookup.Loading, library, folder, dashcamId, segmentId) {
+      val local =
+        if (folder == null) null
+        else withContext(Dispatchers.Default) { library?.find(folder, segmentId) }
+      value = if (local != null) ClipLookup.Found(local.toClip(dashcamId), local) else ClipLookup.Missing
+    }
+  return result
 }
-
-private fun localFor(env: AppEnv, dashcamId: String, clip: Clip): LocalClip? =
-  clip.localPath?.let { env.offloadFor(dashcamId).library()?.find(clip.id) }
 
 private fun libraryClips(env: AppEnv, dashcamName: String): List<LocalClip> {
   val folder = LibraryNames.safe(dashcamName)
-  return env.offload?.library()?.clips().orEmpty().filter { it.dashcamName == folder }
+  return env.clipLibrary()?.clips().orEmpty().filter { it.dashcamName == folder }
 }
 
-private fun isSample(dashcamId: String) = SampleData.dashcams.any { it.id == dashcamId }
+internal fun isSample(dashcamId: String) = SampleData.dashcams.any { it.id == dashcamId }
 
 private fun LocalClip.toClip(dashcamId: String) =
   Clip(

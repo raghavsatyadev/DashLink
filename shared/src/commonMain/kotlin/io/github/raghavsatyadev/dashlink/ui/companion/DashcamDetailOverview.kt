@@ -12,6 +12,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -36,12 +37,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
+import io.github.raghavsatyadev.dashlink.sample.DashcamLinkState
 import io.github.raghavsatyadev.dashlink.sample.LinkTransport
 import io.github.raghavsatyadev.dashlink.sample.RecordingState
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
@@ -83,7 +88,8 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
       RecordingState.Recording -> RecRed
       RecordingState.Parked,
       RecordingState.Overheated -> Color(0xFFF5A623)
-      RecordingState.Paused -> Color(0xFF94A3B8)
+      RecordingState.Paused,
+      null -> Color(0xFF94A3B8)
     }
   val badgeText =
     when (dashcam.state) {
@@ -91,6 +97,7 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
       RecordingState.Parked -> "PARKED"
       RecordingState.Paused -> "PAUSED"
       RecordingState.Overheated -> "COOLING"
+      null -> if (dashcam.link == DashcamLinkState.Connecting) "CONNECTING" else "OFFLINE"
     }
   val lensCaption = dashcam.lenses.joinToString(" · ") { it.label.uppercase() }.ifBlank { "FRONT" }
 
@@ -106,7 +113,7 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
       ViewfinderReticle(recording = isRecording, modifier = Modifier.fillMaxSize())
 
       Row(
-        modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(12.dp),
+        modifier = Modifier.fillMaxWidth().align(Alignment.TopCenter).padding(18.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
@@ -147,26 +154,27 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
       }
 
       Row(
-        modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).padding(18.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.Bottom,
       ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
           Text(
             lensCaption,
             color = Color.White.copy(alpha = 0.85f),
             style = MaterialTheme.typography.labelSmall.tnum(),
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
-            maxLines = 1,
-            softWrap = false,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
           )
           Text(
-            "Seen ${dashcam.lastSeen}",
+            dashcam.lastSeen?.let { "Seen $it" } ?: dashcam.link.label,
             color = Color.White.copy(alpha = 0.56f),
             style = MaterialTheme.typography.labelSmall.tnum(),
             maxLines = 1,
             softWrap = false,
+            overflow = TextOverflow.Ellipsis,
           )
         }
         Surface(
@@ -214,51 +222,96 @@ private fun ViewfinderBadge(content: @Composable () -> Unit) {
 
 @Composable
 private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
-  val total = dashcam.storageTotalGb.coerceAtLeast(1f)
-  val usedFraction = (dashcam.storageUsedGb / total).coerceIn(0f, 1f)
+  val total = dashcam.storageTotalGb?.takeIf { it > 0f }
+  val used = dashcam.storageUsedGb
+  val usedFraction = if (total != null && used != null) (used / total).coerceIn(0f, 1f) else 0f
   val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
 
+  val temp = dashcam.temperatureC
   val thermalColor =
     when {
-      dashcam.temperatureC >= 52 -> RecRed
-      dashcam.temperatureC >= 45 -> instrumentAmber()
+      temp == null -> MaterialTheme.colorScheme.onSurfaceVariant
+      temp >= 52 -> RecRed
+      temp >= 45 -> instrumentAmber()
       else -> MaterialTheme.colorScheme.onSurface
     }
   val thermalStatus =
     when {
-      dashcam.temperatureC >= 52 -> "Paused hot"
-      dashcam.temperatureC >= 45 -> "Throttled"
+      temp == null -> "Unknown"
+      temp >= 52 -> "Paused hot"
+      temp >= 45 -> "Throttled"
       else -> "Nominal"
     }
   val thermalStatusColor =
     when {
-      dashcam.temperatureC >= 52 -> RecRed
-      dashcam.temperatureC >= 45 -> instrumentAmber()
+      temp == null -> MaterialTheme.colorScheme.onSurfaceVariant
+      temp >= 52 -> RecRed
+      temp >= 45 -> instrumentAmber()
       else -> nominalEmerald()
     }
+  val battery = dashcam.batteryPercent
   val batteryColor =
     when {
-      dashcam.batteryPercent <= 15 -> RecRed
-      dashcam.batteryPercent <= 25 -> instrumentAmber()
+      battery == null -> MaterialTheme.colorScheme.onSurfaceVariant
+      battery <= 15 -> RecRed
+      battery <= 25 -> instrumentAmber()
       else -> MaterialTheme.colorScheme.onSurface
     }
   val batteryStatus =
     when {
-      dashcam.batteryPercent <= 15 -> "Cutoff soon"
-      dashcam.batteryPercent <= 25 -> "Low"
+      battery == null -> "Unknown"
+      battery <= 15 -> "Cutoff soon"
+      battery <= 25 -> "Low"
       else -> "Protected"
     }
   val freeText =
-    if (storage.dashcamFreeBytes >= 0) "${formatBytes(storage.dashcamFreeBytes)} free"
-    else "${formatGb((total - dashcam.storageUsedGb).coerceAtLeast(0f))} GB free"
+    when {
+      storage.dashcamFreeBytes >= 0 -> "${formatBytes(storage.dashcamFreeBytes)} free"
+      total != null && used != null -> "${formatGb((total - used).coerceAtLeast(0f))} GB free"
+      else -> "Unknown"
+    }
 
   InstrumentCard {
+    val storageCell: @Composable (Modifier) -> Unit = {
+      val value = if (used != null && total != null) formatGb(used) else "—"
+      val unit = total?.let { "/ ${it.toInt()} GB" }
+      TelemetryCell("STORAGE", value, freeText, it, unit = unit)
+    }
+    val thermalCell: @Composable (Modifier) -> Unit = {
+      val a11y = temp?.let { "Temperature $it degrees, $thermalStatus" } ?: "Temperature unknown"
+      TelemetryCell(
+        "THERMAL",
+        temp?.let { "${it}°C" } ?: "—",
+        thermalStatus,
+        it.semantics(mergeDescendants = true) { contentDescription = a11y },
+        valueColor = thermalColor,
+        footnoteColor = thermalStatusColor,
+      )
+    }
+    val batteryCell: @Composable (Modifier) -> Unit = {
+      val a11y = battery?.let { "Battery $it percent, $batteryStatus" } ?: "Battery unknown"
+      TelemetryCell(
+        "BATTERY",
+        battery?.let { "${it}%" } ?: "—",
+        batteryStatus,
+        it.semantics(mergeDescendants = true) { contentDescription = a11y },
+        valueColor = batteryColor,
+      )
+    }
+    // Three columns are too narrow for large text, so storage gets its own row there.
+    val largeText = LocalDensity.current.fontScale > 1.3f
+    if (largeText) {
+      storageCell(Modifier.fillMaxWidth())
+      HorizontalDivider(color = dividerColor)
+    }
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-      TelemetryCell("STORAGE", formatGb(dashcam.storageUsedGb), freeText, Modifier.weight(1.2f), unit = "/ ${total.toInt()} GB")
+      if (!largeText) {
+        storageCell(Modifier.weight(1.2f))
+        Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
+      }
+      thermalCell(Modifier.weight(0.95f))
       Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
-      TelemetryCell("THERMAL", "${dashcam.temperatureC}°C", thermalStatus, Modifier.weight(0.95f), valueColor = thermalColor, footnoteColor = thermalStatusColor)
-      Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
-      TelemetryCell("BATTERY", "${dashcam.batteryPercent}%", batteryStatus, Modifier.weight(0.95f), valueColor = batteryColor)
+      batteryCell(Modifier.weight(0.95f))
     }
     HorizontalDivider(color = dividerColor)
     Column(
@@ -266,7 +319,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
       verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       SegmentedStorageBar(fraction = usedFraction, height = 6.dp)
-      Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+      FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(
           "${(usedFraction * 100).roundToInt()}% loop storage used",
           style = MaterialTheme.typography.labelSmall.tnum(),
@@ -355,10 +408,10 @@ private fun OffloadActionCard(storage: StorageSummary, onOffload: () -> Unit) {
         Icon(DashIcons.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text("Download all & clear", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text("Download all & clear", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text("Copies every clip, verifies SHA-256 checksums, then frees dashcam storage.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (storage.freedBytes > 0) {
-          Text("${formatBytes(storage.freedBytes)} freed this session", style = MaterialTheme.typography.labelSmall.tnum(), fontWeight = FontWeight.SemiBold, color = nominalEmerald(), maxLines = 1, softWrap = false)
+          Text("${formatBytes(storage.freedBytes)} freed this session", style = MaterialTheme.typography.labelSmall.tnum(), fontWeight = FontWeight.SemiBold, color = nominalEmerald())
         }
       }
       Box(
@@ -373,17 +426,18 @@ private fun OffloadActionCard(storage: StorageSummary, onOffload: () -> Unit) {
 
 @Composable
 private fun HealthSummaryCard(dashcam: Dashcam, onOpenSettings: () -> Unit) {
+  val temp = dashcam.temperatureC
   val healthDot =
     when {
-      dashcam.state == RecordingState.Overheated || dashcam.temperatureC >= 52 -> RecRed
-      dashcam.temperatureC >= 45 || dashcam.transport == LinkTransport.Offline -> instrumentAmber()
+      dashcam.state == RecordingState.Overheated || (temp != null && temp >= 52) -> RecRed
+      (temp != null && temp >= 45) || dashcam.transport == LinkTransport.Offline -> instrumentAmber()
       else -> nominalEmerald()
     }
   val summary =
     when {
       dashcam.state == RecordingState.Overheated -> "Thermal pause active · cools before resuming"
       dashcam.transport == LinkTransport.Offline -> "Dashcam offline · reconnects automatically"
-      dashcam.temperatureC >= 45 -> "Thermal step-down · ${dashcam.transport.label}"
+      temp != null && temp >= 45 -> "Thermal step-down · ${dashcam.transport.label}"
       else -> "Encoder & storage nominal · ${dashcam.transport.label}"
     }
 

@@ -1,6 +1,7 @@
 package io.github.raghavsatyadev.dashlink.pairing
 
 import io.github.raghavsatyadev.dashlink.link.LinkState
+import io.github.raghavsatyadev.dashlink.link.LinkTransport
 import io.github.raghavsatyadev.dashlink.link.PairingInvite
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.link.PeerRecord
@@ -47,28 +48,63 @@ interface PairingAnnouncer {
 }
 
 /**
- * Everything the screens need from the secure link: pairing on both sides, the Client's live
- * connection, enrollment and revocation. [FakeLinkController] backs previews and tests.
+ * Everything the screens need from the secure link: pairing on both sides, per-dashcam live
+ * connections, enrollment and revocation. [FakeLinkController] backs previews and tests.
  */
 interface LinkController {
   /** This device's id (hex), to mark "this device" in peer lists. */
   val myDeviceId: String
 
-  /** Locally stored peers: the Dashcam on a Client, the Clients on a Dashcam. */
+  /** Locally stored peers: the Dashcams on a Client, the Clients on a Dashcam. */
   val peers: StateFlow<List<PeerRecord>>
+
+  /** The currently shown Dashcam's id on Home, persisted across restarts. */
+  val activeDashcamId: StateFlow<String?>
 
   val clientPairing: StateFlow<ClientPairStatus>
 
   val dashPairing: StateFlow<DashPairStatus>
 
-  /** The Client's connection to its Dashcam. */
-  val linkState: StateFlow<LinkState>
+  /** Connection state for [dashcamId]; never returns another dashcam's state. */
+  fun linkState(dashcamId: String): StateFlow<LinkState>
 
-  /** Last status from the connected Dashcam, including who else is paired with it. */
-  val dashcamStatus: StateFlow<StatusResult?>
+  /** Last known status for [dashcamId]; null when unknown. */
+  fun status(dashcamId: String): StateFlow<StatusResult?>
 
-  /** Client: begin keeping a connection to the paired Dashcam (no-op until one is paired). */
+  /** Epoch millis when [dashcamId] last reported status, or null if never seen this session. */
+  fun lastSeenMs(dashcamId: String): StateFlow<Long?> = MutableStateFlow(null)
+
+  /** Live JPEG preview stream for [dashcamId]. */
+  fun previewFrames(dashcamId: String): Flow<PreviewFrame> = emptyFlow()
+
+  /** Lists segments stored on [dashcamId] (empty when offline). */
+  suspend fun listSegments(dashcamId: String): List<SegmentInfo> = emptyList()
+
+  /** Refreshes status for [dashcamId] (null when offline). */
+  suspend fun refreshStatus(dashcamId: String): StatusResult? = status(dashcamId).value
+
+  /** Pushes a verified APK update over Wi-Fi to [dashcamId]. */
+  suspend fun pushUpdate(
+    dashcamId: String,
+    versionCode: Long,
+    sizeBytes: Long,
+    sha256: ByteArray,
+    readChunk: suspend (index: Long, size: Int) -> ByteArray,
+    onProgress: (Float) -> Unit = {},
+  ) {}
+
+  /** Non-null when the pairing store could not be read or secure storage is unavailable. */
+  val pairingStoreWarning: StateFlow<String?>
+    get() = MutableStateFlow(null)
+
+  /** Client: begin keeping connections to paired Dashcams (no-op until one is paired). */
   fun startClient()
+
+  /** Client: selects which paired dashcam is shown and kicks its reconnect. */
+  fun selectDashcam(dashcamId: String) {}
+
+  /** Client: stable clip library folder name for [dashcamId], latched at first use. */
+  fun clipFolderName(dashcamId: String): String? = null
 
   /** Client: show a fresh pairing QR and listen for the Dashcam. */
   fun startClientPairing()
@@ -86,69 +122,102 @@ interface LinkController {
   fun resetDashPairing()
 
   /** Client (owner only): sign an EnrollPeer and return the invite URI for another Client. */
-  suspend fun createEnrollInvite(name: String, role: PeerRole = PeerRole.Viewer): String
+  suspend fun createEnrollInvite(name: String, role: PeerRole = PeerRole.Viewer, dashcamId: String? = null): String
 
   /**
    * Removes a peer. On a Client: a Dashcam id forgets that Dashcam locally, any other id asks the
    * Dashcam (signed RevokePeer) to drop that Client. On a Dashcam: drops the Client and rotates the
-   * beacon key.
+   * beacon key. [dashcamId] is the Dashcam to ask; throws `LinkException` when it isn't connected.
    */
-  suspend fun revokePeer(peerId: String)
+  suspend fun revokePeer(peerId: String, dashcamId: String? = null)
 
   /**
-   * Client: sends recording-setting edits (`ConfigCodec` entries) to the connected Dashcam as a
-   * signed `SetConfig`, then refreshes [dashcamStatus]. Throws `LinkException` when not connected.
+   * Client: sends recording-setting edits (`ConfigCodec` entries) to [dashcamId] as a signed
+   * `SetConfig`, then refreshes its status. Throws `LinkException` when not connected.
    */
-  suspend fun pushConfig(entries: Map<String, String>) {}
+  suspend fun pushConfig(entries: Map<String, String>, dashcamId: String? = null) {}
 
-  /**
-   * Client: live JPEG preview stream from the connected Dashcam. Sends `StartPreview` on first
-   * collector and `StopPreview` when the last collector leaves.
-   */
-  val previewFrames: Flow<PreviewFrame>
-    get() = emptyFlow()
+  /** Client: triggers/locks an event on [dashcamId]. */
+  suspend fun lockEvent(segmentId: String? = null, dashcamId: String? = null) {}
 
-  /** Client: triggers/locks an event on the connected Dashcam. */
-  suspend fun lockEvent(segmentId: String? = null) {}
-
-  /**
-   * Client (owner only): parks the connected Dashcam or resumes full recording, then refreshes
-   * [dashcamStatus]. Throws `LinkException` when it can't.
-   */
-  suspend fun setParked(parked: Boolean) {}
-
-  /** Client: lists segments stored on the connected Dashcam (empty when offline). */
-  suspend fun listSegments(): List<SegmentInfo> = emptyList()
-
-  /** Client: refreshes [dashcamStatus] from the connected Dashcam (null when offline). */
-  suspend fun refreshStatus(): StatusResult? = dashcamStatus.value
-
-  /** Client (owner only): pushes a verified APK update over Wi-Fi to the connected Dashcam. */
-  suspend fun pushUpdate(
-    versionCode: Long,
-    sizeBytes: Long,
-    sha256: ByteArray,
-    readChunk: suspend (index: Long, size: Int) -> ByteArray,
-    onProgress: (Float) -> Unit = {},
-  ) {}
+  /** Client (owner only): parks [dashcamId] or resumes full recording, then refreshes its status. */
+  suspend fun setParked(parked: Boolean, dashcamId: String? = null) {}
 }
 
-/** In-memory stand-in with realistic timing; pairing completes by itself after a few seconds. */
+/** In-memory stand-in with three dashcams (connected, connecting, offline) for previews and tests. */
 class FakeLinkController(
   private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) : LinkController {
   override val myDeviceId = "0123456789abcdef0123456789abcdef"
-  private val _peers = MutableStateFlow<List<PeerRecord>>(emptyList())
+
+  private val front =
+    PeerRecord("dc-front", "Front windshield", PeerKind.Dashcam, PeerRole.Admin, ByteArray(65), ByteArray(65), 0, folderName = "Front windshield")
+  private val rear =
+    PeerRecord("dc-rear", "Rear window", PeerKind.Dashcam, PeerRole.Admin, ByteArray(65), ByteArray(65), 0, folderName = "Rear window")
+  private val trunk =
+    PeerRecord("dc-trunk", "Trunk cam", PeerKind.Dashcam, PeerRole.Admin, ByteArray(65), ByteArray(65), 0, folderName = "Trunk cam")
+
+  private val _peers = MutableStateFlow(listOf(front, rear, trunk))
   override val peers = _peers.asStateFlow()
+
+  private val _activeId = MutableStateFlow<String?>(front.id)
+  override val activeDashcamId = _activeId.asStateFlow()
+
   private val _client = MutableStateFlow<ClientPairStatus>(ClientPairStatus.Idle)
   override val clientPairing = _client.asStateFlow()
   private val _dash = MutableStateFlow<DashPairStatus>(DashPairStatus.Idle)
   override val dashPairing = _dash.asStateFlow()
-  override val linkState: StateFlow<LinkState> = MutableStateFlow(LinkState.NotPaired)
-  private val _status = MutableStateFlow<StatusResult?>(null)
-  override val dashcamStatus = _status.asStateFlow()
+
+  private val states =
+    mutableMapOf(
+      front.id to MutableStateFlow<LinkState>(LinkState.Connected(LinkTransport.Lan, front.name, front.id)),
+      rear.id to MutableStateFlow<LinkState>(LinkState.Searching(LinkTransport.Lan)),
+      trunk.id to MutableStateFlow<LinkState>(LinkState.Waiting(15_000L)),
+    )
+
+  private val statuses =
+    mutableMapOf(
+      front.id to
+        MutableStateFlow<StatusResult?>(
+          StatusResult(
+            name = front.name,
+            recording = true,
+            freeBytes = 25L shl 30,
+            batteryPct = 92,
+            peers = listOf(PeerSummary(myDeviceId, "This device", PeerKind.Client, PeerRole.Admin, 0)),
+            stateLabel = "Recording",
+            parked = false,
+          )
+        ),
+      rear.id to MutableStateFlow<StatusResult?>(null),
+      trunk.id to MutableStateFlow<StatusResult?>(null),
+    )
+
+  private val seenMs =
+    mutableMapOf(
+      front.id to MutableStateFlow<Long?>(kotlin.time.Clock.System.now().toEpochMilliseconds()),
+      rear.id to MutableStateFlow<Long?>(null),
+      trunk.id to MutableStateFlow<Long?>(null),
+    )
+
+  private val offlineState = MutableStateFlow<LinkState>(LinkState.NotPaired)
+  private val nullStatus = MutableStateFlow<StatusResult?>(null)
+  private val nullSeen = MutableStateFlow<Long?>(null)
+
+  override fun linkState(dashcamId: String): StateFlow<LinkState> = states[dashcamId]?.asStateFlow() ?: offlineState
+
+  override fun status(dashcamId: String): StateFlow<StatusResult?> = statuses[dashcamId]?.asStateFlow() ?: nullStatus
+
+  override fun lastSeenMs(dashcamId: String): StateFlow<Long?> = seenMs[dashcamId]?.asStateFlow() ?: nullSeen
 
   override fun startClient() {}
+
+  override fun selectDashcam(dashcamId: String) {
+    if (_peers.value.any { it.id == dashcamId }) _activeId.value = dashcamId
+  }
+
+  override fun clipFolderName(dashcamId: String): String? =
+    _peers.value.firstOrNull { it.id == dashcamId }?.let { it.folderName ?: it.name }
 
   override fun startClientPairing() {
     val exp = kotlin.time.Clock.System.now().toEpochMilliseconds() + PairingInvite.TTL_MS
@@ -160,15 +229,7 @@ class FakeLinkController(
   }
 
   override fun confirmSas(accepted: Boolean) {
-    _client.value = if (accepted) ClientPairStatus.Done(sampleDashcam()) else ClientPairStatus.Failed("Pairing cancelled.")
-    if (accepted) {
-      _status.value =
-        StatusResult(
-          "Front windshield",
-          true,
-          peers = listOf(PeerSummary(myDeviceId, "This device", PeerKind.Client, PeerRole.Admin, 0)),
-        )
-    }
+    _client.value = if (accepted) ClientPairStatus.Done(front) else ClientPairStatus.Failed("Pairing cancelled.")
   }
 
   override fun cancelClientPairing() {
@@ -176,7 +237,7 @@ class FakeLinkController(
   }
 
   override fun redeemEnroll(uri: String) {
-    _client.value = ClientPairStatus.Done(sampleDashcam())
+    _client.value = ClientPairStatus.Done(front)
   }
 
   override fun pairFromQr(uri: String) {
@@ -195,23 +256,28 @@ class FakeLinkController(
     _dash.value = DashPairStatus.Idle
   }
 
-  override suspend fun createEnrollInvite(name: String, role: PeerRole): String = SAMPLE_URI.replace("pair", "enroll")
+  override suspend fun createEnrollInvite(name: String, role: PeerRole, dashcamId: String?): String =
+    SAMPLE_URI.replace("pair", "enroll")
 
-  override suspend fun revokePeer(peerId: String) {
+  override suspend fun revokePeer(peerId: String, dashcamId: String?) {
     _peers.value = _peers.value.filterNot { it.id == peerId }
-    _status.value?.let { s ->
-      _status.value = StatusResult(s.name, s.recording, s.freeBytes, s.batteryPct, s.advKey, s.lan, s.peers.filterNot { it.id == peerId }, s.config)
+    if (_activeId.value == peerId) _activeId.value = _peers.value.firstOrNull { it.kind == PeerKind.Dashcam }?.id
+    val target = dashcamId ?: _activeId.value ?: return
+    statuses[target]?.let { flow ->
+      flow.value?.let { s ->
+        flow.value = StatusResult(s.name, s.recording, s.freeBytes, s.batteryPct, s.advKey, s.lan, s.peers.filterNot { it.id == peerId }, s.config)
+      }
     }
   }
 
-  override suspend fun pushConfig(entries: Map<String, String>) {
-    _status.value?.let { s ->
-      _status.value = StatusResult(s.name, s.recording, s.freeBytes, s.batteryPct, s.advKey, s.lan, s.peers, s.config + entries)
+  override suspend fun pushConfig(entries: Map<String, String>, dashcamId: String?) {
+    val target = dashcamId ?: _activeId.value ?: return
+    statuses[target]?.let { flow ->
+      flow.value?.let { s ->
+        flow.value = StatusResult(s.name, s.recording, s.freeBytes, s.batteryPct, s.advKey, s.lan, s.peers, s.config + entries)
+      }
     }
   }
-
-  private fun sampleDashcam() =
-    PeerRecord("dc-sample", "Front windshield", PeerKind.Dashcam, PeerRole.Admin, ByteArray(65), ByteArray(65), 0)
 
   companion object {
     const val SAMPLE_URI = "dashlink://pair?v=1&cid=sample&dh=AAAA&sig=AAAA&psk=AAAA&exp=0&n=AAAA&lan=192.168.1.20:41234"

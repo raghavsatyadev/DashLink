@@ -21,6 +21,12 @@ class AppNav(val backStack: NavBackStack<NavKey>) {
     if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
   }
 
+  /** Replaces the top screen with [key]. */
+  fun replace(key: NavKey) {
+    if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
+    backStack.add(key)
+  }
+
   /** Clears the stack and starts again at [root] (role switch, pairing done, Blackout). */
   fun resetTo(root: NavKey) {
     backStack.clear()

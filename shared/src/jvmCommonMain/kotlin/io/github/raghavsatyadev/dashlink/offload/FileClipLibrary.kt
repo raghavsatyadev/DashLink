@@ -11,6 +11,7 @@ import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.security.MessageDigest
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
@@ -23,17 +24,92 @@ class FileClipLibrary(private val root: File) : ClipLibrary {
   override val rootPath: String
     get() = root.absolutePath
 
-  override fun isCommitted(dashcamName: String, segment: SegmentInfo): Boolean {
-    val mp4 = finalFile(dashcamName, segment)
-    if (!mp4.isFile || mp4.length() != segment.sizeBytes) return false
-    val recorded = readSidecar(mp4) ?: return false
-    return segment.sha256Hex.isBlank() || recorded.equals(segment.sha256Hex, ignoreCase = true)
+  override fun isCommitted(dashcamName: String, segment: SegmentInfo): Boolean =
+    committedFile(dashcamName, segment) != null
+
+  override fun hasSidecar(dashcamName: String, segment: SegmentInfo, kind: String): Boolean {
+    if (kind != "srt" && kind != "jsonl") return true
+    val expected = segment.sidecars[kind] ?: return true
+    val mp4 = committedFile(dashcamName, segment) ?: finalFile(dashcamName, segment)
+    val sc = File(mp4.parentFile, "${mp4.nameWithoutExtension}.$kind")
+    return sc.isFile && sc.length() == expected
+  }
+
+  override fun saveSidecar(dashcamName: String, segment: SegmentInfo, kind: String, bytes: ByteArray) {
+    require(kind == "srt" || kind == "jsonl") { "Unsupported sidecar kind: $kind" }
+    val mp4 = committedFile(dashcamName, segment) ?: finalFile(dashcamName, segment)
+    mp4.parentFile.mkdirs()
+    val sc = File(mp4.parentFile, "${mp4.nameWithoutExtension}.$kind")
+    val tmp = File(mp4.parentFile, "${sc.name}.tmp")
+    RandomAccessFile(tmp, "rw").use {
+      it.setLength(0)
+      it.write(bytes)
+      it.fd.sync()
+    }
+    Files.move(tmp.toPath(), sc.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    syncDir(mp4.parentFile)
   }
 
   override fun openPart(dashcamName: String, segment: SegmentInfo): PartFile {
-    val mp4 = finalFile(dashcamName, segment)
-    mp4.parentFile.mkdirs()
-    return FilePart(File(mp4.parentFile, mp4.name + PART_SUFFIX), mp4, segment.sizeBytes, segment)
+    val base = finalFile(dashcamName, segment)
+    base.parentFile.mkdirs()
+    // Repair a missing/stale checksum sidecar on an existing intact file instead of re-downloading.
+    for (candidate in existingCandidates(base)) {
+      if (candidate.isFile && candidate.length() == segment.sizeBytes && segment.sha256Hex.isNotBlank()) {
+        val hex = sha256File(candidate)
+        if (hex.equals(segment.sha256Hex, ignoreCase = true)) {
+          writeSidecar(candidate, hex)
+          writeKind(candidate, segment)
+          val chunks = (segment.sizeBytes + Dl1Stream.CHUNK - 1) / Dl1Stream.CHUNK
+          return AlreadyCommittedPart(hex, chunks)
+        }
+      }
+    }
+    // Never overwrite a different/altered file: pick a free sibling name `<id> (2).mp4`.
+    val target = if (base.exists()) nextFreeFile(base) else base
+    return FilePart(File(target.parentFile, target.name + PART_SUFFIX), target, segment.sizeBytes, segment)
+  }
+
+  private fun committedFile(dashcamName: String, segment: SegmentInfo): File? {
+    val base = finalFile(dashcamName, segment)
+    for (candidate in existingCandidates(base)) {
+      if (!candidate.isFile || candidate.length() != segment.sizeBytes) continue
+      val recorded = readSidecar(candidate) ?: continue
+      if (segment.sha256Hex.isBlank() || recorded.equals(segment.sha256Hex, ignoreCase = true)) {
+        return candidate
+      }
+    }
+    return null
+  }
+
+  private fun existingCandidates(base: File): List<File> = buildList {
+    if (base.exists()) add(base)
+    val stem = base.nameWithoutExtension
+    // Numbers can have gaps once a copy is deleted.
+    val names = base.parentFile?.list().orEmpty().toHashSet()
+    for (n in 2..MAX_COLLISION_INDEX) {
+      val name = "$stem ($n).mp4"
+      if (name in names) add(File(base.parentFile, name))
+    }
+  }
+
+  private fun nextFreeFile(base: File): File {
+    val stem = base.nameWithoutExtension
+    var n = 2
+    while (n <= MAX_COLLISION_INDEX) {
+      val sib = File(base.parentFile, "$stem ($n).mp4")
+      if (!sib.exists()) return sib
+      n++
+    }
+    throw OffloadException("Too many copies of ${base.name}")
+  }
+
+  private class AlreadyCommittedPart(private val hex: String, override val resumeChunk: Long) : PartFile {
+    override fun write(bytes: ByteArray) {}
+
+    override fun commit(expectedSha: String): String = hex
+
+    override fun close() {}
   }
 
   override fun clips(): List<LocalClip> =
@@ -44,7 +120,10 @@ class FileClipLibrary(private val root: File) : ClipLibrary {
       }
       .sortedByDescending { it.startMs }
 
-  override fun find(segmentId: String): LocalClip? = clips().firstOrNull { it.id == segmentId }
+  override fun find(folder: String, segmentId: String): LocalClip? {
+    val safeFolder = safeName(folder)
+    return clips().firstOrNull { it.dashcamName == safeFolder && it.id == segmentId }
+  }
 
   override fun freeBytes(): Long = root.apply { mkdirs() }.usableSpace
 
@@ -55,7 +134,8 @@ class FileClipLibrary(private val root: File) : ClipLibrary {
     val id = f.name.removeSuffix(".mp4")
     val srt = File(f.parentFile, "$id.srt").takeIf { it.isFile }?.absolutePath
     val (category, locked) = readKind(f)
-    return LocalClip(id, cam, f.absolutePath, f.lastModified(), f.length(), readSidecar(f).orEmpty(), srt, edited, category, locked)
+    val startMs = parseIdStartMs(id) ?: f.lastModified()
+    return LocalClip(id, cam, f.absolutePath, startMs, f.length(), readSidecar(f).orEmpty(), srt, edited, category, locked)
   }
 
   private fun finalFile(dashcamName: String, segment: SegmentInfo): File {
@@ -119,6 +199,7 @@ class FileClipLibrary(private val root: File) : ClipLibrary {
       // Write sidecars BEFORE the atomic .mp4 move so a crash in between never leaves an orphan .mp4 without a sidecar.
       writeSidecar(target, hex)
       writeKind(target, segment)
+      if (segment.startMs > 0L) part.setLastModified(segment.startMs)
       Files.move(part.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE)
       syncDir(target.parentFile)
       return hex
@@ -135,9 +216,31 @@ class FileClipLibrary(private val root: File) : ClipLibrary {
     const val PART_SUFFIX = ".dlpart"
     const val SIDECAR_SUFFIX = ".sha256"
     private const val KIND_SUFFIX = ".kind"
+    private const val MAX_COLLISION_INDEX = 99
     private val DAY = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+
+    private fun sha256File(file: File): String {
+      val digest = MessageDigest.getInstance("SHA-256")
+      file.inputStream().use { input ->
+        val buf = ByteArray(Dl1Stream.CHUNK)
+        while (true) {
+          val n = input.read(buf)
+          if (n < 0) break
+          digest.update(buf, 0, n)
+        }
+      }
+      return digest.digest().toHexString()
+    }
+    private val ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss_SSS")
+    private val ID_TIME_PREFIX = Regex("^\\d{8}_\\d{6}_\\d{3}")
     private val UNSAFE_ID = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
     fun safeName(name: String): String = LibraryNames.safe(name)
+
+    /** Parses the `yyyyMMdd_HHmmss_SSS` recording timestamp from a segment id if present. */
+    private fun parseIdStartMs(id: String): Long? {
+      val match = ID_TIME_PREFIX.find(id)?.value ?: return null
+      return runCatching { LocalDateTime.parse(match, ID_TIME).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli() }.getOrNull()
+    }
 
     fun readSidecar(mp4: File): String? =
       File(mp4.parentFile, mp4.name + SIDECAR_SUFFIX).takeIf { it.isFile }?.readText()?.trim()?.substringBefore(' ')?.takeIf { it.length == 64 }

@@ -3,7 +3,7 @@ package io.github.raghavsatyadev.dashlink.update
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** UI state for pushing a local APK update from Client to the paired Dashcam. */
+/** UI state for pushing a local APK update from Client to a specific paired Dashcam. */
 data class ApkPushState(
   val busy: Boolean = false,
   val progress: Float = 0f,
@@ -17,13 +17,13 @@ data class ApkPushState(
 interface ApkPushController {
   val state: StateFlow<ApkPushState>
 
-  /** Opens the platform file picker for an APK and streams it to the connected Dashcam. */
-  fun pickAndPush()
+  /** Opens the platform file picker for an APK and streams it strictly to [dashcamId]. */
+  fun pickAndPush(dashcamId: String)
 }
 
 /** No-op stand-in for Compose previews. */
 class FakeApkPushController(initial: ApkPushState = ApkPushState()) : ApkPushController {
   override val state: StateFlow<ApkPushState> = MutableStateFlow(initial)
 
-  override fun pickAndPush() {}
+  override fun pickAndPush(dashcamId: String) {}
 }

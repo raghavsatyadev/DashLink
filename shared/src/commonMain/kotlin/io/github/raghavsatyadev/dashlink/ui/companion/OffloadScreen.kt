@@ -46,12 +46,16 @@ fun OffloadQueueScreen(
   onStartAll: () -> Unit,
   onPause: () -> Unit,
   onBack: () -> Unit,
+  dashcamName: String? = null,
 ) {
   var origin by remember { mutableStateOf(Offset.Zero) }
+  val progressSubtitle =
+    if (state.entries.isEmpty()) null else "${state.done} of ${state.entries.size} saved · ${formatBytes(state.freedBytes)} freed"
+  val subtitle = listOfNotNull(dashcamName, progressSubtitle).joinToString(" · ").ifBlank { null }
   Box(Modifier.fillMaxSize().onSizeChanged { origin = Offset(it.width / 2f, it.height / 3f) }) {
     DashScaffold(
       title = "Download all & clear",
-      subtitle = if (state.entries.isEmpty()) null else "${state.done} of ${state.entries.size} saved · ${formatBytes(state.freedBytes)} freed",
+      subtitle = subtitle,
       onBack = onBack,
       bottomBar = {
         if (state.running) ActionBar("Pause", onPause) else ActionBar(if (state.entries.isEmpty()) "Download all" else "Resume", onStartAll)

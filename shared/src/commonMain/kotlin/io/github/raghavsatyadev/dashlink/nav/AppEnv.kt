@@ -12,6 +12,7 @@ import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.offload.FakeOffloadController
 import io.github.raghavsatyadev.dashlink.offload.OffloadController
+import io.github.raghavsatyadev.dashlink.offload.OffloadHubController
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
 import io.github.raghavsatyadev.dashlink.recording.DashSetupController
@@ -46,8 +47,8 @@ class AppEnv(
   val qrScanner: QrScanner? = null,
   /** Asks for Bluetooth / nearby-device permissions the link needs. */
   val requestLinkPermissions: () -> Unit = {},
-  /** Verified Download-all & Clear for the paired Dashcam; null where there is no clip library. */
-  val offload: OffloadController? = null,
+  /** Per-dashcam offload hub; null where there is no clip library. */
+  val offloadHub: OffloadHubController? = null,
   /** Renders edited copies (Media3 Transformer / ffmpeg); null in previews. */
   val exporter: VideoExporter? = null,
   /** Optional Client-side self-hosted clip sync (Immich / WebDAV); fake in previews. */
@@ -58,9 +59,12 @@ class AppEnv(
   /** Simulated offload for the sample dashcams. */
   val sampleOffload: OffloadController by lazy { FakeOffloadController() }
 
-  /** The real engine for a real Dashcam, the simulator for sample ones. */
+  /** The real engine for [dashcamId], or the simulator for sample ones. */
   fun offloadFor(dashcamId: String): OffloadController =
-    if (SampleData.dashcams.any { it.id == dashcamId }) sampleOffload else offload ?: sampleOffload
+    if (SampleData.dashcams.any { it.id == dashcamId }) sampleOffload
+    else offloadHub?.forDashcam(dashcamId) ?: sampleOffload
+
+  fun clipLibrary() = offloadHub?.library()
 
   /** The first screen for the saved role: Android asks once, desktop is always a Companion. */
   /** A Client that already paired opens on Home every launch (zero-touch after the first QR). */

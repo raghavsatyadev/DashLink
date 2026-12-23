@@ -13,6 +13,7 @@ import kotlinx.coroutines.withContext
 object ApkUpdatePusher {
   suspend fun pushFile(
     link: LinkController,
+    dashcamId: String,
     apkFile: File,
     versionCode: Long = 1L,
     onProgress: (Float) -> Unit = {},
@@ -23,6 +24,7 @@ object ApkUpdatePusher {
     val sha256 = withContext(Dispatchers.IO) { sha256(apkFile) }
     RandomAccessFile(apkFile, "r").use { raf ->
       link.pushUpdate(
+        dashcamId = dashcamId,
         versionCode = versionCode,
         sizeBytes = sizeBytes,
         sha256 = sha256,

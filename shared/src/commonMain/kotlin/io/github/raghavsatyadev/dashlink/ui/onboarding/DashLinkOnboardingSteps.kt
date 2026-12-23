@@ -270,7 +270,7 @@ private fun companionFeaturesStep(state: DashLinkOnboardingState): OnboardingSte
         ),
         OnboardingFeature(
           "Save clips",
-          "Download them here, or back them up to your own Immich or WebDAV server.",
+          "Download clips and GPS/speed files here, or back them up to your own Immich or WebDAV server.",
           DashIcons.Devices,
         ),
         OnboardingFeature(

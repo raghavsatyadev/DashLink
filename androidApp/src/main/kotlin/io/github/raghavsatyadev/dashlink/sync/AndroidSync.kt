@@ -49,7 +49,7 @@ object AndroidSync {
         deviceId = { "dashlink-android-${link.controller.myDeviceId.take(12)}" },
         isWifiAndCharging = { onWifi(app) && isCharging(app) },
       )
-    engine.watchOffload(offload.state)
+    engine.watchOffloadHub(offload.states)
     return engine
   }
 

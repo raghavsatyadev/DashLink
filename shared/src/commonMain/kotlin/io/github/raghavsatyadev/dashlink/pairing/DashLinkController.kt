@@ -1,11 +1,10 @@
 package io.github.raghavsatyadev.dashlink.pairing
 
-import io.github.raghavsatyadev.dashlink.offload.OffloadLink
-import io.github.raghavsatyadev.dashlink.offload.SessionOffloadLink
 import io.github.raghavsatyadev.appkit.crypto.SecretStore
 import io.github.raghavsatyadev.appkit.lan.LanDiscovery
 import io.github.raghavsatyadev.dashlink.link.ClientLink
 import io.github.raghavsatyadev.dashlink.link.ClientLinkManager
+import io.github.raghavsatyadev.dashlink.link.ClientSession
 import io.github.raghavsatyadev.dashlink.link.CommandType
 import io.github.raghavsatyadev.dashlink.link.DashcamCommandHandler
 import io.github.raghavsatyadev.dashlink.link.DeviceIdentity
@@ -23,34 +22,30 @@ import io.github.raghavsatyadev.dashlink.link.PeerRecord
 import io.github.raghavsatyadev.dashlink.link.PeerRole
 import io.github.raghavsatyadev.dashlink.link.PeerStore
 import io.github.raghavsatyadev.dashlink.link.PreviewFrame
-import io.github.raghavsatyadev.dashlink.link.PreviewFrameMsg
 import io.github.raghavsatyadev.dashlink.link.RevokePeerPayload
 import io.github.raghavsatyadev.dashlink.link.SegmentInfo
 import io.github.raghavsatyadev.dashlink.link.SetConfigPayload
 import io.github.raghavsatyadev.dashlink.link.SetParkedPayload
-import io.github.raghavsatyadev.dashlink.link.StartPreviewPayload
 import io.github.raghavsatyadev.dashlink.link.StatusResult
 import io.github.raghavsatyadev.dashlink.link.TransportAttempt
 import io.github.raghavsatyadev.dashlink.link.TransportCaps
 import io.github.raghavsatyadev.dashlink.link.fromCbor
 import io.github.raghavsatyadev.dashlink.link.localLanAddresses
 import io.github.raghavsatyadev.dashlink.link.toCbor
+import io.github.raghavsatyadev.dashlink.offload.OffloadLink
+import io.github.raghavsatyadev.dashlink.offload.SessionOffloadLink
+import kotlin.jvm.Synchronized
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterIsInstance
-import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * The real [LinkController]. Keys and peers live only in [secrets] (Keystore / DPAPI backed); the
@@ -78,15 +73,19 @@ class DashLinkController(
   var ensureDashcamReady: (suspend () -> Unit)? = null
 
   private val clientLink by lazy { ClientLink(identity, peerStore, clock, deviceName) }
-  private val manager by lazy { ClientLinkManager(clientLink, peerStore, discovery, caps, ble, hotspot) }
+  internal val manager by lazy { ClientLinkManager(clientLink, peerStore, discovery, caps, ble, hotspot) }
   private val listener by lazy { ClientPairingListener(identity, peerStore, clock, deviceName, ::localLanAddresses) }
   private val dashcamPairing by lazy { DashcamPairing(identity, peerStore, clock, deviceName) { dashcamLan() } }
   private var core: LinkServerCore? = null
+
+  private val runtimes = mutableMapOf<String, DashcamRuntime>()
 
   override val myDeviceId: String
     get() = identity.deviceIdHex
 
   override val peers: StateFlow<List<PeerRecord>> = peerStore.peers
+
+  override val activeDashcamId: StateFlow<String?> = peerStore.activeDashcamId
 
   private val _client = MutableStateFlow<ClientPairStatus>(ClientPairStatus.Idle)
   override val clientPairing: StateFlow<ClientPairStatus> = _client.asStateFlow()
@@ -94,14 +93,15 @@ class DashLinkController(
   private val _dash = MutableStateFlow<DashPairStatus>(DashPairStatus.Idle)
   override val dashPairing: StateFlow<DashPairStatus> = _dash.asStateFlow()
 
-  private val _link = MutableStateFlow<LinkState>(LinkState.NotPaired)
-  override val linkState: StateFlow<LinkState> = _link.asStateFlow()
-
-  private val _status = MutableStateFlow<StatusResult?>(null)
-  override val dashcamStatus: StateFlow<StatusResult?> = _status.asStateFlow()
+  override val pairingStoreWarning: StateFlow<String?> = peerStore.storeWarning
 
   private var clientStarted = false
   private val clientJobs = mutableListOf<Job>()
+  private var dashPairJob: Job? = null
+
+  private val emptyLinkState = MutableStateFlow<LinkState>(LinkState.NotPaired)
+  private val emptyStatus = MutableStateFlow<StatusResult?>(null)
+  private val emptySeen = MutableStateFlow<Long?>(null)
 
   /** Shared Dashcam logic for the platform server; created once. */
   fun serverCore(status: () -> StatusResult, handler: DashcamCommandHandler): LinkServerCore =
@@ -112,30 +112,70 @@ class DashLinkController(
     core = null
   }
 
+  override fun linkState(dashcamId: String): StateFlow<LinkState> =
+    if (dashcamId.isBlank()) emptyLinkState else manager.state(dashcamId)
+
+  override fun status(dashcamId: String): StateFlow<StatusResult?> =
+    if (dashcamId.isBlank()) emptyStatus else runtimeFor(dashcamId).status
+
+  override fun lastSeenMs(dashcamId: String): StateFlow<Long?> =
+    if (dashcamId.isBlank()) emptySeen else runtimeFor(dashcamId).lastSeenMs
+
+  override fun previewFrames(dashcamId: String): Flow<PreviewFrame> =
+    if (dashcamId.isBlank()) emptyFlow() else runtimeFor(dashcamId).previewStream()
+
   /** The connected Dashcam for "Download All & Clear", or null when it isn't reachable over Wi-Fi. */
-  fun offloadLink(): OffloadLink? {
-    val session = manager.session.value?.takeIf { it.hostPort != null } ?: return null
-    return SessionOffloadLink(session, manager.dashcam()?.name ?: "Dashcam")
+  fun offloadLink(dashcamId: String? = null): OffloadLink? {
+    val targetId = dashcamId ?: manager.dashcam()?.id ?: return null
+    val session = manager.session(targetId).value?.takeIf { it.hostPort != null } ?: return null
+    if (session.peer.channel.peerId != targetId) return null
+    val peer = peerStore.find(targetId) ?: return null
+    val folder = peerStore.folderNameFor(peer.id) ?: peer.name
+    return SessionOffloadLink(session, peer.id, folder)
+  }
+
+  override fun selectDashcam(dashcamId: String) {
+    manager.selectDashcam(dashcamId)
+  }
+
+  fun setForeground(inForeground: Boolean) {
+    manager.setForeground(inForeground)
+  }
+
+  fun hold(dashcamId: String) {
+    manager.hold(dashcamId)
+  }
+
+  fun release(dashcamId: String) {
+    manager.release(dashcamId)
+  }
+
+  override fun clipFolderName(dashcamId: String): String? = peerStore.folderNameFor(dashcamId)
+
+  private fun requireSession(dashcamId: String?): ClientSession {
+    val targetId = dashcamId ?: manager.dashcam()?.id ?: throw LinkException("Connect to the dashcam first")
+    val name = peerStore.find(targetId)?.name ?: "this dashcam"
+    val session = manager.session(targetId).value
+    if (session == null || session.peer.channel.peerId != targetId) {
+      throw LinkException("Not connected to $name")
+    }
+    return session
   }
 
   override fun startClient() {
     if (clientStarted) return
     clientStarted = true
     manager.start(scope)
-    clientJobs += scope.launch { manager.state.collect { _link.value = it } }
     clientJobs += scope.launch {
-      manager.session.collectLatest { s ->
-        if (s == null) return@collectLatest
-        _status.value =
-          runCatching { s.command(CommandType.GetStatus, ByteArray(0), identity.sig, clock()).fromCbor<StatusResult>() }
-            .getOrNull()
-      }
+      peerStore.peers
+        .map { list -> list.filter { it.kind == PeerKind.Dashcam }.map { it.id }.toSet() }
+        .distinctUntilChanged()
+        .collect { ids -> reconcileRuntimes(ids) }
     }
     clientJobs += scope.launch {
       listener.status.collect {
         _client.value = it
-        // Only now has the Client been stored and the Dashcam acknowledged, so the dial can succeed.
-        if (it is ClientPairStatus.Done) manager.reconnectNow()
+        if (it is ClientPairStatus.Done) manager.kick(it.dashcam.id)
       }
     }
   }
@@ -146,12 +186,11 @@ class DashLinkController(
     clientStarted = false
     clientJobs.forEach { it.cancel() }
     clientJobs.clear()
+    stopAllRuntimes()
     scope.launch {
       manager.stop()
       listener.stop()
     }
-    _status.value = null
-    _link.value = LinkState.NotPaired
   }
 
   override fun startClientPairing() {
@@ -174,9 +213,8 @@ class DashLinkController(
       try {
         val invite = PairingInvite.parse(uri.trim(), clock())
         val (record, session) = clientLink.redeemEnroll(invite, scope)
-        // The manager owns the long-lived connection; this one only proved the enrollment.
         session.close()
-        manager.reconnectNow()
+        manager.kick(record.id)
         _client.value = ClientPairStatus.Done(record)
       } catch (e: Throwable) {
         _client.value = ClientPairStatus.Failed((e as? LinkException)?.message ?: "Couldn't join the dashcam")
@@ -190,7 +228,6 @@ class DashLinkController(
     dashPairJob = scope.launch {
       try {
         val invite = PairingInvite.parse(uri.trim(), clock())
-        // A failed server start must not block pairing; the Dashcam just advertises no LAN address.
         try {
           ensureDashcamReady?.invoke()
         } catch (e: CancellationException) {
@@ -216,17 +253,14 @@ class DashLinkController(
   }
 
   override fun resetDashPairing() {
-    // Closing the socket mid-handshake means the Dashcam never stores the Client.
     dashPairJob?.cancel()
     dashPairJob = null
     _dash.value = DashPairStatus.Idle
   }
 
-  private var dashPairJob: Job? = null
-
-  override suspend fun createEnrollInvite(name: String, role: PeerRole): String {
-    val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
-    val dash = manager.dashcam() ?: throw LinkException("No dashcam paired")
+  override suspend fun createEnrollInvite(name: String, role: PeerRole, dashcamId: String?): String {
+    val session = requireSession(dashcamId)
+    val dash = peerStore.find(session.peer.channel.peerId) ?: throw LinkException("No dashcam paired")
     val psk = LinkCrypto.random(32)
     val nonce = LinkCrypto.random(16)
     val exp = clock() + PairingInvite.TTL_MS
@@ -239,118 +273,106 @@ class DashLinkController(
     return PairingInvite(PairingInvite.Kind.Enroll, dash.id, dash.dhPub, dash.sigPub, psk, exp, nonce, lan).toUri()
   }
 
-  override suspend fun revokePeer(peerId: String) {
+  override suspend fun revokePeer(peerId: String, dashcamId: String?) {
     val local = peerStore.find(peerId)
     when {
-      // Dashcam side, or a Client forgetting its Dashcam.
       core != null || local?.kind == PeerKind.Dashcam -> {
         core?.forget(peerId) ?: peerStore.revoke(peerId)
-        if (local?.kind == PeerKind.Dashcam) _status.value = null
+        if (local?.kind == PeerKind.Dashcam) {
+          removeRuntime(peerId)
+          manager.dropSession(peerId)
+        }
       }
       else -> {
-        val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
+        val targetId = dashcamId ?: manager.dashcam()?.id ?: throw LinkException("Connect to the dashcam first")
+        val session = requireSession(targetId)
         try {
           session.command(CommandType.RevokePeer, RevokePeerPayload(peerId).toCbor(), identity.sig, clock())
         } catch (e: LinkException) {
           throw if (e.message == "forbidden") LinkException("Only the dashcam's owner can remove devices") else e
         }
-        _status.value =
-          runCatching { session.command(CommandType.GetStatus, ByteArray(0), identity.sig, clock()).fromCbor<StatusResult>() }
-            .getOrNull()
+        runtimeFor(targetId).refreshStatus()
       }
     }
   }
 
-  override suspend fun pushConfig(entries: Map<String, String>) {
-    val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
+  override suspend fun pushConfig(entries: Map<String, String>, dashcamId: String?) {
+    val targetId = dashcamId ?: manager.dashcam()?.id ?: throw LinkException("Connect to the dashcam first")
+    val session = requireSession(targetId)
     try {
       session.command(CommandType.SetConfig, SetConfigPayload(entries).toCbor(), identity.sig, clock())
     } catch (e: LinkException) {
       throw if (e.message == "forbidden") LinkException("Only the dashcam's owner can change its settings") else e
     }
-    _status.value =
-      runCatching { session.command(CommandType.GetStatus, ByteArray(0), identity.sig, clock()).fromCbor<StatusResult>() }
-        .getOrNull() ?: _status.value
+    runtimeFor(targetId).refreshStatus()
   }
 
-  private val sharedPreview: Flow<PreviewFrame> by lazy {
-    channelFlow {
-        manager.session.collectLatest { session ->
-          if (session == null) return@collectLatest
-          val started =
-            runCatching {
-                session.command(
-                  CommandType.StartPreview,
-                  StartPreviewPayload(maxFps = 10, maxWidth = 640).toCbor(),
-                  identity.sig,
-                  clock(),
-                )
-              }
-              .isSuccess
-          if (!started) return@collectLatest
-          try {
-            session.peer.events.filterIsInstance<PreviewFrameMsg>().collect { msg ->
-              trySend(PreviewFrame(msg.jpeg, msg.timestampMs))
-            }
-          } finally {
-            withContext(NonCancellable) {
-              withTimeoutOrNull(1_500L) {
-                runCatching { session.command(CommandType.StopPreview, ByteArray(0), identity.sig, clock()) }
-              }
-            }
-          }
-        }
-      }
-      .shareIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis = 500L), replay = 0)
-  }
-
-  override val previewFrames: Flow<PreviewFrame>
-    get() = sharedPreview
-
-  override suspend fun lockEvent(segmentId: String?) {
-    val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
+  override suspend fun lockEvent(segmentId: String?, dashcamId: String?) {
+    val targetId = dashcamId ?: manager.dashcam()?.id ?: throw LinkException("Connect to the dashcam first")
+    val session = requireSession(targetId)
     session.command(CommandType.LockEvent, LockEventPayload(segmentId).toCbor(), identity.sig, clock())
+    runtimeFor(targetId).refreshStatus()
   }
 
-  override suspend fun setParked(parked: Boolean) {
-    val session = manager.session.value ?: throw LinkException("Connect to the dashcam first")
+  override suspend fun setParked(parked: Boolean, dashcamId: String?) {
+    val targetId = dashcamId ?: manager.dashcam()?.id ?: throw LinkException("Connect to the dashcam first")
+    val session = requireSession(targetId)
     try {
       session.command(CommandType.SetParked, SetParkedPayload(parked).toCbor(), identity.sig, clock())
     } catch (e: LinkException) {
       throw if (e.message == "forbidden") LinkException("Only the dashcam's owner can park it") else e
     }
-    refreshStatus()
+    refreshStatus(targetId)
   }
 
-  override suspend fun listSegments(): List<SegmentInfo> {
-    val session = manager.session.value ?: return emptyList()
+  override suspend fun listSegments(dashcamId: String): List<SegmentInfo> {
+    val session = manager.session(dashcamId).value ?: return emptyList()
     return runCatching {
         session.command(CommandType.ListSegments, ByteArray(0), identity.sig, clock()).fromCbor<ListSegmentsResult>().segments
       }
       .getOrDefault(emptyList())
   }
 
-  override suspend fun refreshStatus(): StatusResult? {
-    val session = manager.session.value ?: return null
-    val fresh =
-      runCatching { session.command(CommandType.GetStatus, ByteArray(0), identity.sig, clock()).fromCbor<StatusResult>() }
-        .getOrNull()
-    if (fresh != null) _status.value = fresh
-    return fresh
-  }
+  override suspend fun refreshStatus(dashcamId: String): StatusResult? = runtimeFor(dashcamId).refreshStatus()
 
   override suspend fun pushUpdate(
+    dashcamId: String,
     versionCode: Long,
     sizeBytes: Long,
     sha256: ByteArray,
     readChunk: suspend (index: Long, size: Int) -> ByteArray,
     onProgress: (Float) -> Unit,
   ) {
-    val session = manager.session.value ?: throw LinkException("Connect to the dashcam over Wi-Fi first")
+    val session = requireSession(dashcamId)
     try {
       session.pushUpdate(versionCode, sizeBytes, sha256, readChunk, onProgress)
     } catch (e: LinkException) {
       throw if (e.message == "forbidden") LinkException("Only the dashcam's owner can push updates") else e
     }
+  }
+
+  @Synchronized
+  private fun runtimeFor(dashcamId: String): DashcamRuntime =
+    runtimes.getOrPut(dashcamId) {
+      DashcamRuntime(dashcamId, manager.session(dashcamId), { identity }, clock, scope).also {
+        if (clientStarted) it.start()
+      }
+    }
+
+  @Synchronized
+  private fun reconcileRuntimes(ids: Set<String>) {
+    val removed = runtimes.keys - ids
+    for (id in removed) runtimes.remove(id)?.clear()
+    for (id in ids) runtimeFor(id).start()
+  }
+
+  @Synchronized
+  private fun removeRuntime(dashcamId: String) {
+    runtimes.remove(dashcamId)?.clear()
+  }
+
+  @Synchronized
+  private fun stopAllRuntimes() {
+    runtimes.values.forEach { it.stop() }
   }
 }

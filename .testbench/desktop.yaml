@@ -20,3 +20,25 @@
     - "App crash dialog ('keeps stopping' / ANR)"
     - "Unhandled error banner or stacktrace visible on screen"
     - "Java exception dialog"
+
+- id: "dashlink_desktop_02_multi_dashcam_tabs"
+  project_id: "dashlink"
+  name: "Desktop: multi-dashcam tab bar renders inside 720 dp column and supports arrow keys"
+  journey: "release_smoke"
+  driver: "desktop_cua"
+  tier: "nightly"
+  precondition: "logged_in"
+  target_surface: "desktop"
+  destructive: false
+  component_tags: ["DashcamTabs", "HomeScreen", "DashLink"]
+  privacy_blur: true
+  steps:
+    - {"action": "assert_window", "target": "DashLink"}
+    - {"action": "wait", "value": "2"}
+  visual_expectations:
+    - "With 2+ paired or sample dashcams, scrollable tab pills appear at top of Home within the 720 dp column"
+    - "With 1 paired dashcam, no tab bar is shown"
+  forbidden_visuals:
+    - "Blank white or black screen after launch"
+    - "App crash dialog ('keeps stopping' / ANR)"
+    - "Java exception dialog"

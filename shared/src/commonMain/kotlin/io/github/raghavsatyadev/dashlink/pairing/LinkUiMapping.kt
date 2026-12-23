@@ -8,6 +8,7 @@ import io.github.raghavsatyadev.dashlink.link.PeerSummary
 import io.github.raghavsatyadev.dashlink.link.StatusResult
 import io.github.raghavsatyadev.dashlink.nav.CameraLens
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
+import io.github.raghavsatyadev.dashlink.sample.DashcamLinkState
 import io.github.raghavsatyadev.dashlink.sample.LinkTransport
 import io.github.raghavsatyadev.dashlink.sample.PairedPeer
 import io.github.raghavsatyadev.dashlink.sample.RecordingState
@@ -18,44 +19,63 @@ import io.github.raghavsatyadev.dashlink.link.LinkTransport as WireTransport
 object LinkUiMapping {
   private const val GB = 1_000_000_000f
 
-  fun dashcam(peer: PeerRecord, state: LinkState, status: StatusResult?): Dashcam {
-    val transport =
-      when (state) {
-        is LinkState.Connected ->
-          when (state.transport) {
-            WireTransport.Lan -> LinkTransport.Lan
-            WireTransport.Ble -> LinkTransport.Ble
-            WireTransport.Hotspot -> LinkTransport.Hotspot
-          }
-        else -> LinkTransport.Offline
+  fun dashcam(
+    peer: PeerRecord,
+    state: LinkState,
+    status: StatusResult?,
+    lastSeenMs: Long? = null,
+  ): Dashcam {
+    val isThisConnected = state is LinkState.Connected && state.peerId == peer.id
+    val link =
+      when {
+        isThisConnected -> DashcamLinkState.Connected
+        state is LinkState.Searching -> DashcamLinkState.Connecting
+        else -> DashcamLinkState.Offline
       }
-    val free = status?.freeBytes?.takeIf { it >= 0 }?.let { it / GB } ?: 0f
-    return Dashcam(
-      id = peer.id,
-      name = status?.name ?: peer.name,
-      model = "Paired dashcam",
-      state =
+    val transport =
+      if (isThisConnected) {
+        when (state.transport) {
+          WireTransport.Lan -> LinkTransport.Lan
+          WireTransport.Ble -> LinkTransport.Ble
+          WireTransport.Hotspot -> LinkTransport.Hotspot
+        }
+      } else {
+        LinkTransport.Offline
+      }
+    val freeGb = status?.freeBytes?.takeIf { it >= 0 }?.let { it / GB }
+    val recordingState =
+      status?.let {
         when {
           // A thermal or battery pause while parked is still parked to the owner.
-          status?.parked == true -> RecordingState.Parked
-          status?.recording == true -> RecordingState.Recording
+          it.parked == true -> RecordingState.Parked
+          it.recording -> RecordingState.Recording
           else -> RecordingState.Paused
-        },
+        }
+      }
+    return Dashcam(
+      id = peer.id,
+      name = status?.name?.takeIf { it.isNotBlank() } ?: peer.name,
+      model = "Paired dashcam",
+      state = recordingState,
       transport = transport,
-      batteryPercent = status?.batteryPct?.coerceAtLeast(0) ?: 0,
-      temperatureC = 0,
-      // Only free space travels in StatusResult; show it as "free of free" until Phase 4 adds totals.
-      storageUsedGb = 0f,
-      storageTotalGb = free,
+      batteryPercent = status?.batteryPct?.takeIf { it >= 0 },
+      temperatureC = null,
+      // Only free space travels in StatusResult; leave null when never reported.
+      storageUsedGb = if (freeGb != null) 0f else null,
+      storageTotalGb = freeGb,
       lenses = listOf(CameraLens.Front),
-      lastSeen = if (transport == LinkTransport.Offline) "Searching" else "Now",
-      parked = status?.parked.takeIf { transport != LinkTransport.Offline },
+      lastSeen =
+        when {
+          isThisConnected -> "Now"
+          lastSeenMs != null -> formatLastSeen(lastSeenMs)
+          else -> null
+        },
+      link = link,
+      parked = status?.parked.takeIf { isThisConnected },
       stateLabel = status?.stateLabel.orEmpty(),
+      folderName = peer.folderName ?: peer.name,
     )
   }
-
-  fun dashcams(peers: List<PeerRecord>, state: LinkState, status: StatusResult?): List<Dashcam> =
-    peers.filter { it.kind == PeerKind.Dashcam }.map { dashcam(it, state, status) }
 
   fun peer(summary: PeerSummary, myId: String): PairedPeer =
     PairedPeer(
@@ -65,6 +85,16 @@ object LinkUiMapping {
       owner = summary.role == PeerRole.Admin,
       id = summary.id,
     )
+
+  private fun formatLastSeen(ms: Long): String {
+    val diffSec = ((Clock.System.now().toEpochMilliseconds() - ms) / 1_000L).coerceAtLeast(0L)
+    return when {
+      diffSec < 60L -> "Just now"
+      diffSec < 3_600L -> "${diffSec / 60L} min ago"
+      diffSec < 86_400L -> "${diffSec / 3_600L}h ago"
+      else -> "${diffSec / 86_400L}d ago"
+    }
+  }
 
   private fun addedAgo(ms: Long): String {
     if (ms <= 0) return "earlier"
