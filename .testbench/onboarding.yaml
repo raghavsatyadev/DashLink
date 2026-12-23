@@ -180,7 +180,7 @@
     - {"action": "swipe_up"}
     - {"action": "tap_text", "target": "Show code"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "wait_for_ui_text", "value": "Show this to the dashcam"}
+    - {"action": "wait_for_ui_text", "value": "Pairing code"}
     - {"action": "press_back"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "assert_ui_text", "value": "Connect your dashcam|Pair with a code"}

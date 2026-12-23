@@ -13,7 +13,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -34,12 +34,12 @@
     - {"action": "wait_for_ui_text", "value": "This phone is a"}
     - {"action": "swipe_up"}
     - {"action": "swipe_up"}
-    - {"action": "assert_ui_text", "value": "Dark theme"}
+    - {"action": "assert_ui_text", "value": "Theme"}
     - {"action": "assert_ui_not_text", "value": "Follow System|System default"}
   visual_expectations:
     - "Whole app switches between dark and light with a circular reveal"
     - "The chosen theme is still applied after each relaunch"
-    - "Settings offers only a Dark theme switch, no system option"
+    - "Settings offers only Light and Dark, no system option"
   forbidden_visuals:
     - "Blank white or black screen after launch"
     - "App crash dialog ('keeps stopping' / ANR)"
@@ -60,7 +60,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -104,7 +104,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -157,7 +157,7 @@
     - {"action": "launch"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "tap_text_optional", "target": "Not now"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
@@ -166,10 +166,10 @@
     - {"action": "wait_for_ui_text", "value": "This phone is a"}
     - {"action": "tap_text", "target": "Dashcam"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "wait_for_ui_text", "value": "Choose this device's role"}
+    - {"action": "wait_for_ui_text", "value": "What is this phone for?"}
     - {"action": "tap_text", "target": "Continue"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "assert_ui_text", "value": "Permissions & battery|Permissions &amp; battery"}
+    - {"action": "assert_ui_text", "value": "Allow recording"}
     - {"action": "tap_text", "target": "Skip"}
     - {"action": "wait", "value": "1.5"}
     - {"action": "wait_for_ui_text", "value": "Start Driving / Blackout Mode"}

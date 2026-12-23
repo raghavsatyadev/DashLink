@@ -25,7 +25,7 @@
     - {"action": "wait_for_ui_text", "value": "Pair your windshield dashcam"}
     - {"action": "tap_text", "target": "Pair Dashcam"}
     - {"action": "wait", "value": "1.5"}
-    - {"action": "wait_for_ui_text", "value": "Show this to the dashcam"}
+    - {"action": "wait_for_ui_text", "value": "Scan this with the dashcam phone"}
     - {"action": "wait_for_ui_text", "value": "Pairing QR code"}
     - {"action": "assert_ui_text", "value": "Works once and expires in 10 minutes"}
     - {"action": "swipe_up"}
