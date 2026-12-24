@@ -92,14 +92,31 @@ android {
     getByName("release") {
       isMinifyEnabled = true
       isShrinkResources = true
+      vcsInfo { include = false }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
+  }
+  androidResources { localeFilters += listOf("en") }
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = false
   }
   buildFeatures {
     buildConfig = true
     resValues = true
   }
-  packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1,INDEX.LIST}" } }
+  packaging {
+    resources {
+      excludes +=
+        listOf(
+          "/META-INF/{AL2.0,LGPL2.1,INDEX.LIST}",
+          "DebugProbesKt.bin",
+          "kotlin-tooling-metadata.json",
+          "META-INF/native-image/**",
+          "META-INF/third_party_licenses/**",
+        )
+    }
+  }
   splits {
     abi {
       isEnable = enableAbiSplits

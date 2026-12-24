@@ -12,3 +12,10 @@
 
 # cryptography-kotlin's optional BouncyCastle bridge (only used when BC is on the classpath).
 -dontwarn org.bouncycastle.**
+
+-renamesourcefileattribute SourceFile
+
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+}
