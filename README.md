@@ -88,4 +88,4 @@ Requires JDK 21 and Android SDK 37 (`compileSdk = 37`, `minSdk = 29`).
 
 ## License
 
-See repository license files for details.
+[MIT](LICENSE)
