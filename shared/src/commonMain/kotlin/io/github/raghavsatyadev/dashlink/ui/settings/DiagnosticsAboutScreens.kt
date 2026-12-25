@@ -72,8 +72,8 @@ fun AboutScreen(
 
 @Preview
 @Composable
-private fun AboutLightPreview() = DashPreview(dark = false) { AboutScreen("0.1.0", {}, {}, onPushDashcamApk = {}) }
+private fun AboutLightPreview() = DashPreview(dark = false) { AboutScreen("0.1.6", {}, {}, onPushDashcamApk = {}) }
 
 @Preview
 @Composable
-private fun AboutDarkPreview() = DashPreview(dark = true) { AboutScreen("0.1.0", null, {}) }
+private fun AboutDarkPreview() = DashPreview(dark = true) { AboutScreen("0.1.6", null, {}) }
