@@ -3,6 +3,7 @@
 package io.github.raghavsatyadev.dashlink.ui.common
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -43,7 +44,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -256,8 +259,15 @@ fun PhaseNote(text: String) {
 /** Black 16:9 stand-in for a camera or video surface. */
 @Composable
 fun VideoPlaceholder(label: String, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+  val shape = RoundedCornerShape(20.dp)
+  val border =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) {
+      Modifier.border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+    } else {
+      Modifier
+    }
   Box(
-    modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black, RoundedCornerShape(20.dp)),
+    modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(shape).background(Color.Black).then(border),
     contentAlignment = Alignment.Center,
   ) {
     Text(label, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelLarge)

@@ -44,8 +44,10 @@ fun EditorCanvas(state: ClipEditorState, positionMs: Long, modifier: Modifier = 
   ) {
     val video = videoRect(size, state.sourceAspect)
     val crop = video.place(state.crop)
-    if (state.crop != NormRect.Full) dimOutside(video, crop)
-    drawRect(Color.White, crop.topLeft, crop.size, style = Stroke(2.dp.toPx()))
+    if (state.crop != NormRect.Full) {
+      dimOutside(video, crop)
+      drawRect(Color.White.copy(alpha = 0.9f), crop.topLeft, crop.size, style = Stroke(2.dp.toPx()))
+    }
     state.overlays.forEachIndexed { i, o ->
       val active = positionMs in o.startMs..o.endMs
       drawOverlay(video.place(o.rect), o, accent, active, selected = i == state.selected)
