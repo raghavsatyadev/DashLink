@@ -9,10 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.loadImageBitmap
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import java.awt.GraphicsEnvironment
+import java.awt.Toolkit
 import io.github.raghavsatyadev.appkit.desktop.tray.TrayFlyoutIcons
 import io.github.raghavsatyadev.appkit.desktop.tray.TrayFlyoutWindow
 import io.github.raghavsatyadev.appkit.desktop.tray.TrayIcon
@@ -110,7 +113,7 @@ fun main() {
         visible = shown,
         title = name,
         icon = icon,
-        state = rememberWindowState(width = 1100.dp, height = 800.dp),
+        state = rememberWindowState(size = remember { initialWindowSize(1100, 800) }),
       ) {
         LaunchedEffect(shown) {
           if (shown) {
@@ -142,6 +145,24 @@ fun main() {
     tray.close()
   }
   exitProcess(0)
+}
+
+private fun initialWindowSize(preferredWidth: Int, preferredHeight: Int): DpSize {
+  val usable =
+    runCatching {
+        val gc = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice.defaultConfiguration
+        val bounds = gc.bounds
+        val insets = Toolkit.getDefaultToolkit().getScreenInsets(gc)
+        (bounds.width - insets.left - insets.right) to (bounds.height - insets.top - insets.bottom)
+      }
+      .getOrNull()
+  if (usable == null || usable.first <= 0 || usable.second <= 0) {
+    return DpSize(preferredWidth.dp, preferredHeight.dp)
+  }
+  return DpSize(
+    width = preferredWidth.coerceAtMost(usable.first).dp,
+    height = preferredHeight.coerceAtMost(usable.second).dp,
+  )
 }
 
 private fun appIcon(): Painter? =
