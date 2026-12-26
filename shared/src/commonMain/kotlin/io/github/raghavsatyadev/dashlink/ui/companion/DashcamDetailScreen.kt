@@ -52,6 +52,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
+import io.github.raghavsatyadev.dashlink.ui.common.recRedText
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 
 /**
@@ -91,15 +92,17 @@ fun DashcamDetailScreen(
     when (tab) {
       DetailTab.Overview ->
         item(key = "overview") {
-          DashcamOverviewTab(
-            dashcam = dashcam,
-            storage = storage,
-            parkRequest = parkRequest,
-            onLive = actions.onLive,
-            onPark = actions.onPark,
-            onOffload = actions.onOffload,
-            onOpenSettings = { actions.onSettings(SettingsSection.Recording) },
-          )
+          Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            DashcamOverviewTab(
+              dashcam = dashcam,
+              storage = storage,
+              parkRequest = parkRequest,
+              onLive = actions.onLive,
+              onPark = actions.onPark,
+              onOffload = actions.onOffload,
+              onOpenSettings = { actions.onSettings(SettingsSection.Recording) },
+            )
+          }
         }
       DetailTab.Clips -> {
         if (clips.isEmpty()) {
@@ -213,7 +216,7 @@ private fun DetailTabBar(
                   "$eventCount",
                   style = MaterialTheme.typography.labelSmall.tnum(),
                   fontWeight = FontWeight.Bold,
-                  color = if (isSelected) MaterialTheme.colorScheme.onPrimary else RecRed,
+                  color = if (isSelected) MaterialTheme.colorScheme.onPrimary else recRedText(),
                   maxLines = 1,
                   softWrap = false,
                   modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
@@ -254,7 +257,7 @@ private fun EmptyClipsCard(emptyMessage: String) {
 private fun ClipRow(clip: Clip, onClick: () -> Unit) {
   val kindColor =
     when (clip.kind) {
-      ClipKind.Event -> RecRed
+      ClipKind.Event -> recRedText()
       ClipKind.Motion -> instrumentAmber()
       ClipKind.Manual -> MaterialTheme.colorScheme.primary
       ClipKind.Loop -> MaterialTheme.colorScheme.onSurfaceVariant

@@ -23,8 +23,13 @@ val DashPalette =
     surfaceLight = Color(0xFFFFF8F4),
   )
 
-/** The recording dot and REC labels: always signal red, in both themes. */
+/** The recording dot and REC indicators: always signal red, in both themes. */
 val RecRed = Color(0xFFFF3B30)
+
+/** Contrast-safe recording/event red for text on light surfaces; signal red in dark. */
+@Composable
+fun recRedText(): Color =
+  if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) RecRed else Color(0xFFBA1A1A)
 
 /** Deep optical black-slate backdrop for live camera viewfinders. */
 val ViewfinderBg = Color(0xFF070A0F)
@@ -38,7 +43,7 @@ fun instrumentAmber(): Color =
 /** Nominal emerald for healthy telemetry and verified checksums. */
 @Composable
 fun nominalEmerald(): Color =
-  if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF34D399) else Color(0xFF059669)
+  if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFF34D399) else Color(0xFF047857)
 
 /** Tabular numerals (`tnum`) so live telemetry readouts never jitter horizontally. */
 fun TextStyle.tnum(): TextStyle = copy(fontFeatureSettings = "tnum")

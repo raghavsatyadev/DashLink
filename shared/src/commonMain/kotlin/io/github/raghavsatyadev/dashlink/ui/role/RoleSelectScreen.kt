@@ -37,6 +37,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.ViewfinderBg
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
+import io.github.raghavsatyadev.dashlink.ui.common.recRedText
 
 /** Android first run: pick what this phone does. Can be changed later in Settings. */
 @Composable
@@ -62,11 +63,11 @@ fun RoleSelectScreen(onPick: (AppRole) -> Unit, onTrySample: () -> Unit) {
 
     RoleCard(
       tag = "WINDSHIELD · HANDS-FREE",
-      tagColor = RecRed,
+      tagColor = recRedText(),
       title = "Dashcam",
       body = "An old phone mounted on the glass. Records continuously, survives reboots and heat, and needs no touch after pairing.",
       icon = DashIcons.Videocam,
-      iconTint = if (isDark) Color(0xFFFF7A73) else RecRed,
+      iconTint = if (isDark) Color(0xFFFF7A73) else recRedText(),
       iconContainer = RecRed.copy(alpha = if (isDark) 0.16f else 0.11f),
       borderColor = RecRed.copy(alpha = if (isDark) 0.30f else 0.22f),
       onClick = { onPick(AppRole.Dashcam) },

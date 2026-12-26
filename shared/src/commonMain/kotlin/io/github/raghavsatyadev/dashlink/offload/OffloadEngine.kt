@@ -92,7 +92,21 @@ class OffloadEngine(
       }
       _state.update { it.copy(running = true, waiting = false, message = "Checking ${link.dashcamName}…") }
       val segments = link.listSegments()
-      _state.update { s -> s.copy(entries = segments.map { OffloadEntry(it, OffloadStatus.Queued) }, message = null) }
+      val keepInitial = _keepLocked.value
+      _state.update { s ->
+        s.copy(
+          entries =
+            segments.map { seg ->
+              if (library.isCommitted(link.dashcamName, seg)) {
+                val deletable = seg.sha256Hex.isNotBlank() && (!seg.locked || !keepInitial)
+                OffloadEntry(seg, if (deletable) OffloadStatus.Verified else OffloadStatus.KeptOnDashcam, 1f)
+              } else {
+                OffloadEntry(seg, OffloadStatus.Queued)
+              }
+            },
+          message = null,
+        )
+      }
       val pending = mutableListOf<DeleteEntry>()
       var anyFailed = false
       for (seg in segments) {

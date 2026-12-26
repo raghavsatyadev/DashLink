@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 
 package io.github.raghavsatyadev.dashlink.ui.companion
 
@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,8 +18,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -43,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
@@ -62,8 +66,8 @@ import io.github.raghavsatyadev.dashlink.offload.OffloadStatus
 import io.github.raghavsatyadev.dashlink.sample.SampleData
 import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
+import io.github.raghavsatyadev.dashlink.ui.common.DashLazyScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
-import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
 import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
@@ -74,6 +78,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val SAVED_COUNTER_TARGET = "offload-saved-counter"
+private const val MAX_FLIGHTS_PER_UPDATE = 3
 
 private val DONE_STATUSES = setOf(OffloadStatus.Verified, OffloadStatus.Cleared, OffloadStatus.KeptOnDashcam)
 private val PENDING_STATUSES = setOf(OffloadStatus.Queued, OffloadStatus.Downloading, OffloadStatus.Failed)
@@ -96,6 +101,7 @@ fun OffloadQueueScreen(
   var lastStatuses by remember(state.dashcamId) { mutableStateOf(state.entries.associate { it.segment.id to it.status }) }
   var inFlightIds by remember(state.dashcamId) { mutableStateOf(emptySet<String>()) }
 
+  val baseCelebrations = remember(state.dashcamId) { state.celebrations }
   val statusSnapshot = state.entries.map { it.segment.id to it.status }
   LaunchedEffect(state.dashcamId, statusSnapshot) {
     val currentDoneIds = state.entries.filter { it.isVerifiedDone() }.map { it.segment.id }.toSet()
@@ -105,7 +111,7 @@ fun OffloadQueueScreen(
       }
     lastStatuses = state.entries.associate { it.segment.id to it.status }
     inFlightIds = inFlightIds.intersect(currentDoneIds)
-    newlyCompleted.forEach { entry ->
+    newlyCompleted.take(MAX_FLIGHTS_PER_UPDATE).forEach { entry ->
       val id = entry.segment.id
       val locked = entry.segment.locked
       inFlightIds = inFlightIds + id
@@ -121,38 +127,65 @@ fun OffloadQueueScreen(
     }
   }
 
-  val displayedDone = (state.done - inFlightIds.size).coerceAtLeast(0)
+  val pendingFlightIds =
+    state.entries
+      .asSequence()
+      .filter { it.isVerifiedDone() && lastStatuses[it.segment.id] in PENDING_STATUSES }
+      .take(MAX_FLIGHTS_PER_UPDATE)
+      .map { it.segment.id }
+      .toSet()
+  val displayedDone = (state.done - (inFlightIds + pendingFlightIds).size).coerceAtLeast(0)
   val overallProgress = remember(state.entries) { computeOverallProgress(state.entries) }
 
   FlyToTargetHost(state = flyState, modifier = Modifier.fillMaxSize()) {
     Box(Modifier.fillMaxSize().onSizeChanged { origin = Offset(it.width / 2f, it.height / 3f) }) {
-      DashScaffold(
+      DashLazyScaffold(
         title = "Download all & clear",
         subtitle = dashcamName,
         onBack = onBack,
         bottomBar = {
-          if (state.running) ActionBar("Pause", onPause)
-          else ActionBar(if (state.entries.isEmpty()) "Download all" else "Resume", onStartAll)
+          if (state.running) {
+            ActionBar("Pause", onPause)
+          } else {
+            val actionLabel =
+              when {
+                state.entries.isEmpty() -> "Download all"
+                state.done == state.entries.size -> "Check for new clips"
+                else -> "Resume"
+              }
+            ActionBar(actionLabel, onStartAll)
+          }
         },
       ) {
         if (state.entries.isNotEmpty()) {
-          TransferSummaryCard(
-            savedCount = displayedDone,
-            totalCount = state.entries.size,
-            freedBytes = state.freedBytes,
-            progress = overallProgress,
-            running = state.running,
-          )
+          stickyHeader(key = "summary") {
+            Box(
+              modifier =
+                Modifier.fillMaxWidth()
+                  .background(MaterialTheme.colorScheme.surface)
+                  .padding(bottom = 4.dp),
+            ) {
+              TransferSummaryCard(
+                savedCount = displayedDone,
+                totalCount = state.entries.size,
+                freedBytes = state.freedBytes,
+                progress = overallProgress,
+                running = state.running,
+              )
+            }
+          }
         }
-        KeepLockedToggle(keepLocked, onKeepLocked)
-        state.message?.let { InfoCard("Status", it) }
+        item(key = "keep-locked") { KeepLockedToggle(keepLocked, onKeepLocked) }
+        state.message?.let { msg -> item(key = "status-message") { InfoCard("Status", msg) } }
         if (state.entries.isEmpty() && !state.running) {
-          HeroText("Ready when you are", "Copies every clip, checks its SHA-256, then frees space on the Dashcam.")
+          item(key = "empty-hero") {
+            HeroText("Ready when you are", "Copies every clip, checks its SHA-256, then frees space on the Dashcam.")
+          }
         }
-        state.entries.forEach { OffloadRow(it) }
+        items(state.entries, key = { it.segment.id }) { entry -> OffloadRow(entry = entry, running = state.running) }
       }
       CelebrationOverlay(
-        trigger = state.celebrations,
+        trigger = (state.celebrations - baseCelebrations).coerceAtLeast(0),
         kind = CelebrationKind.Burst,
         label = "${formatBytes(state.freedBytes)} freed",
         origin = origin,
@@ -181,8 +214,10 @@ private fun TransferSummaryCard(
   val shownSaved = animatedSaved.roundToInt().coerceIn(0, totalCount)
   val shownFreed =
     if (abs(animatedFreed - freedBytes.toFloat()) < 1f) freedBytes else animatedFreed.toLong().coerceAtLeast(0L)
-  val percent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
   val allDone = totalCount > 0 && savedCount >= totalCount
+  val rawPercent = (animatedProgress * 100f).roundToInt().coerceIn(0, 100)
+  val percent = if (allDone) rawPercent else rawPercent.coerceAtMost(99)
+  val largeFont = LocalDensity.current.fontScale > 1.3f
 
   InstrumentCard {
     Column(
@@ -203,13 +238,26 @@ private fun TransferSummaryCard(
             strokeWidth = 5.dp,
             strokeCap = StrokeCap.Round,
           )
-          Text(
-            text = "$percent%",
-            style = MaterialTheme.typography.labelLarge.tnum(),
-            fontWeight = FontWeight.SemiBold,
-          )
+          if (!largeFont) {
+            Text(
+              text = "$percent%",
+              style = MaterialTheme.typography.labelLarge.tnum(),
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          if (largeFont) {
+            Text(
+              text = "$percent%",
+              style = MaterialTheme.typography.labelLarge.tnum(),
+              fontWeight = FontWeight.SemiBold,
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
           Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -241,15 +289,17 @@ private fun TransferSummaryCard(
           )
         }
       }
-      if (running && animatedProgress < 1f) {
-        LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
-      } else {
-        LinearProgressIndicator(
-          progress = { animatedProgress },
-          modifier = Modifier.fillMaxWidth(),
-          color = if (allDone) nominalEmerald() else MaterialTheme.colorScheme.primary,
-          trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        )
+      Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
+        if (running && animatedProgress < 1f) {
+          LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+        } else {
+          LinearProgressIndicator(
+            progress = { animatedProgress },
+            modifier = Modifier.fillMaxWidth(),
+            color = if (allDone) nominalEmerald() else MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+          )
+        }
       }
     }
   }
@@ -272,7 +322,7 @@ fun KeepLockedToggle(keepLocked: Boolean, onKeepLocked: (Boolean) -> Unit) {
 }
 
 @Composable
-private fun OffloadRow(entry: OffloadEntry) {
+private fun OffloadRow(entry: OffloadEntry, running: Boolean) {
   val seg = entry.segment
   val done = entry.isVerifiedDone()
   val kept = entry.status == OffloadStatus.KeptOnDashcam
@@ -331,13 +381,25 @@ private fun OffloadRow(entry: OffloadEntry) {
         Text(statusText(entry), style = MaterialTheme.typography.bodyMedium.tnum())
         when (entry.status) {
           OffloadStatus.Downloading ->
-            LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+            Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
+              if (running) {
+                LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+              } else {
+                LinearProgressIndicator(
+                  progress = { animatedProgress },
+                  modifier = Modifier.fillMaxWidth(),
+                  trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+              }
+            }
           OffloadStatus.Queued ->
-            LinearProgressIndicator(
-              progress = { animatedProgress },
-              modifier = Modifier.fillMaxWidth(),
-              trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
+            Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
+              LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth(),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+              )
+            }
           else -> Unit
         }
       }
@@ -378,7 +440,7 @@ private fun ClipFlightBadge(isLocked: Boolean) {
   }
 }
 
-private fun computeOverallProgress(entries: List<OffloadEntry>): Float {
+internal fun computeOverallProgress(entries: List<OffloadEntry>): Float {
   if (entries.isEmpty()) return 0f
   val totalBytes = entries.sumOf { it.segment.sizeBytes.coerceAtLeast(0L) }
   if (totalBytes <= 0L) {

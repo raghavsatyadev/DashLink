@@ -2,6 +2,7 @@
 
 package io.github.raghavsatyadev.dashlink.ui.companion
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,12 +27,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.motion.AppMotion
+import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
 import io.github.raghavsatyadev.appkit.onboarding.DeviceLinkGraphic
 import io.github.raghavsatyadev.dashlink.offload.OffloadState
@@ -39,9 +44,9 @@ import io.github.raghavsatyadev.dashlink.sample.Clip
 import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
-import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
+import io.github.raghavsatyadev.dashlink.ui.common.recRedText
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 
 @Composable
@@ -51,7 +56,13 @@ internal fun HomeOffloadBanner(
   onPause: (() -> Unit)?,
 ) {
   val total = state.entries.size
-  val progress = if (total > 0) state.done.toFloat() / total else 0f
+  val progress = remember(state.entries) { computeOverallProgress(state.entries) }
+  val animatedProgress by
+    animateFloatAsState(
+      targetValue = progress.coerceIn(0f, 1f),
+      animationSpec = AppMotion.effectsOrSnap(animationsEnabled()),
+      label = "homeOffloadProgress",
+    )
   val subtitle =
     when {
       state.waiting -> "Waiting for another dashcam's download…"
@@ -74,7 +85,7 @@ internal fun HomeOffloadBanner(
         }
       }
       if (total > 0 && !state.waiting) {
-        LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+        LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
       } else {
         LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
       }
@@ -153,7 +164,7 @@ internal fun LatestClipsStrip(clips: List<Clip>, onClip: (Clip) -> Unit, onAllCl
 private fun LatestClipCard(clip: Clip, onClick: () -> Unit) {
   val badgeColor =
     when (clip.kind) {
-      ClipKind.Event -> RecRed
+      ClipKind.Event -> recRedText()
       ClipKind.Motion -> instrumentAmber()
       ClipKind.Manual -> MaterialTheme.colorScheme.primary
       ClipKind.Loop -> MaterialTheme.colorScheme.onSurfaceVariant

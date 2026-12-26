@@ -58,6 +58,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.ViewfinderGlow
 import io.github.raghavsatyadev.dashlink.ui.common.formatGb
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
+import io.github.raghavsatyadev.dashlink.ui.common.recRedText
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 import kotlin.math.roundToInt
 
@@ -231,7 +232,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
   val thermalColor =
     when {
       temp == null -> MaterialTheme.colorScheme.onSurfaceVariant
-      temp >= 52 -> RecRed
+      temp >= 52 -> recRedText()
       temp >= 45 -> instrumentAmber()
       else -> MaterialTheme.colorScheme.onSurface
     }
@@ -245,7 +246,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
   val thermalStatusColor =
     when {
       temp == null -> MaterialTheme.colorScheme.onSurfaceVariant
-      temp >= 52 -> RecRed
+      temp >= 52 -> recRedText()
       temp >= 45 -> instrumentAmber()
       else -> nominalEmerald()
     }
@@ -253,7 +254,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
   val batteryColor =
     when {
       battery == null -> MaterialTheme.colorScheme.onSurfaceVariant
-      battery <= 15 -> RecRed
+      battery <= 15 -> recRedText()
       battery <= 25 -> instrumentAmber()
       else -> MaterialTheme.colorScheme.onSurface
     }

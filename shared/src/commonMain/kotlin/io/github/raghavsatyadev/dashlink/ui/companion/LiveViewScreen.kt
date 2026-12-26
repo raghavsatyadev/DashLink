@@ -51,13 +51,21 @@ fun LiveViewScreen(
     bottomBar = { ActionBar("Save event", onSaveClip) },
   ) {
     LivePreviewSurface(liveFrame, "${lens.label} camera") {
+      val isLive = liveFrame != null && dashcam.link == DashcamLinkState.Connected
+      val statusDot = if (isLive) RecRed else Color(0xFF9CA3AF)
+      val statusLabel =
+        when {
+          isLive -> "LIVE"
+          dashcam.link == DashcamLinkState.Offline -> "OFFLINE"
+          else -> "CONNECTING"
+        }
       Row(
         Modifier.align(Alignment.TopStart).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Box(Modifier.size(8.dp).background(RecRed, CircleShape))
-        Text("LIVE", color = Color.White, style = MaterialTheme.typography.labelLarge)
+        Box(Modifier.size(8.dp).background(statusDot, CircleShape))
+        Text(statusLabel, color = Color.White, style = MaterialTheme.typography.labelLarge)
       }
     }
     if (dashcam.lenses.size > 1) {
