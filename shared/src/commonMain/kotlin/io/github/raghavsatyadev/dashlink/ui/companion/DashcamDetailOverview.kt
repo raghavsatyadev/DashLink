@@ -179,7 +179,6 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
           )
         }
         Surface(
-          onClick = onLive,
           shape = CircleShape,
           color = MaterialTheme.colorScheme.primary,
           contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -454,7 +453,6 @@ private fun HealthSummaryCard(dashcam: Dashcam, onOpenSettings: () -> Unit) {
         Text(summary, style = MaterialTheme.typography.bodySmall.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
       Surface(
-        onClick = onOpenSettings,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),

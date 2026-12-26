@@ -29,7 +29,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -68,6 +67,7 @@ import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashLazyScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
+import io.github.raghavsatyadev.dashlink.ui.common.DashProgress
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
 import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
@@ -291,7 +291,7 @@ private fun TransferSummaryCard(
       }
       Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
         if (running && animatedProgress < 1f) {
-          LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+          DashProgress { animatedProgress }
         } else {
           LinearProgressIndicator(
             progress = { animatedProgress },
@@ -383,7 +383,7 @@ private fun OffloadRow(entry: OffloadEntry, running: Boolean) {
           OffloadStatus.Downloading ->
             Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
               if (running) {
-                LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+                DashProgress { animatedProgress }
               } else {
                 LinearProgressIndicator(
                   progress = { animatedProgress },

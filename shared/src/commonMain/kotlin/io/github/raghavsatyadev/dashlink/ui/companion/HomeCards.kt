@@ -21,7 +21,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,6 +42,7 @@ import io.github.raghavsatyadev.dashlink.offload.OffloadState
 import io.github.raghavsatyadev.dashlink.sample.Clip
 import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
+import io.github.raghavsatyadev.dashlink.ui.common.DashProgress
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
@@ -85,9 +85,9 @@ internal fun HomeOffloadBanner(
         }
       }
       if (total > 0 && !state.waiting) {
-        LinearWavyProgressIndicator(progress = { animatedProgress }, modifier = Modifier.fillMaxWidth())
+        DashProgress { animatedProgress }
       } else {
-        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        DashProgress()
       }
     }
   }

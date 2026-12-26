@@ -3,7 +3,11 @@ package io.github.raghavsatyadev.dashlink.ui.editor
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -68,12 +72,26 @@ fun ClipEditorScreen(
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       EditTool.entries.forEach { FilterChip(selected = state.tool == it, onClick = { state.tool = it }, label = { Text(it.label) }) }
     }
+    unavailableReason?.let { UnavailableBanner(it) }
     when (state.tool) {
       EditTool.Trim -> TrimPanel(state)
       EditTool.Crop -> CropPanel(state)
       EditTool.Overlay -> OverlayPanel(state)
-      EditTool.Export -> ExportPanel(state, clip.srtPath != null, unavailableReason)
+      EditTool.Export -> ExportPanel(state, clip.srtPath != null)
     }
+  }
+}
+
+/** Why "Save as new copy" is disabled. */
+@Composable
+private fun UnavailableBanner(reason: String) {
+  Surface(
+    modifier = Modifier.fillMaxWidth(),
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.errorContainer,
+    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+  ) {
+    Text(reason, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
   }
 }
 

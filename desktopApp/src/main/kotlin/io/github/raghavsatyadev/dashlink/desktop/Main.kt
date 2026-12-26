@@ -115,6 +115,7 @@ fun main() {
         icon = icon,
         state = rememberWindowState(size = remember { initialWindowSize(1100, 800) }),
       ) {
+        LaunchedEffect(Unit) { window.minimumSize = java.awt.Dimension(900, 620) }
         LaunchedEffect(shown) {
           if (shown) {
             window.isMinimized = false

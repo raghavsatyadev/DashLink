@@ -33,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MediumFlexibleTopAppBar
 import androidx.compose.material3.OutlinedButton
@@ -176,7 +175,7 @@ fun StepProgress(step: Int, total: Int) {
       style = MaterialTheme.typography.labelLarge,
       color = MaterialTheme.colorScheme.primary,
     )
-    LinearWavyProgressIndicator(progress = { step / total.toFloat() }, modifier = Modifier.fillMaxWidth())
+    DashProgress { step / total.toFloat() }
   }
 }
 

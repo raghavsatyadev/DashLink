@@ -6,11 +6,13 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +29,7 @@ import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
 import io.github.raghavsatyadev.dashlink.offload.localFileUri
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.VideoPlaceholder
+import io.github.raghavsatyadev.dashlink.ui.common.tnum
 
 /**
  * A Nucleus Media Player for a local `.mp4`, or null in `@Preview`s, sample mode and for clips that
@@ -61,11 +64,14 @@ fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = M
     VideoPlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
     overlay()
     player.error?.let {
-      Text(
-        "Can't play this clip: $it",
-        color = MaterialTheme.colorScheme.error,
-        modifier = Modifier.align(Alignment.BottomStart),
-      )
+      Surface(
+        modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+      ) {
+        Text("Can't play this clip: $it", Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+      }
     }
   }
 }
@@ -94,6 +100,6 @@ fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbac
       },
       modifier = Modifier.weight(1f),
     )
-    if (player != null) Text("${player.positionText} / ${player.durationText}", style = MaterialTheme.typography.labelMedium)
+    if (player != null) Text("${player.positionText} / ${player.durationText}", style = MaterialTheme.typography.labelMedium.tnum())
   }
 }

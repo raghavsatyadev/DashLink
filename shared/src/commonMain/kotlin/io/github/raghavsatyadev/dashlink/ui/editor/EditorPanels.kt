@@ -82,7 +82,7 @@ fun OverlayPanel(state: ClipEditorState) {
 }
 
 @Composable
-fun ExportPanel(state: ClipEditorState, hasTelemetry: Boolean, unavailableReason: String?) {
+fun ExportPanel(state: ClipEditorState, hasTelemetry: Boolean) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SwitchRow(
       "Burn in telemetry overlay",
@@ -93,7 +93,6 @@ fun ExportPanel(state: ClipEditorState, hasTelemetry: Boolean, unavailableReason
     SwitchRow("Strip GPS & Speed", "Leaves location, speed and file metadata out of the copy", state.stripGpsSpeed) {
       state.stripGpsSpeed = it
     }
-    unavailableReason?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
     when (val e = state.export) {
       ExportState.Idle -> Unit
       is ExportState.Running -> {

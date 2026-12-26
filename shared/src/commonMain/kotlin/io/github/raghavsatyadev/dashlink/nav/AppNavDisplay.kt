@@ -2,8 +2,11 @@
 
 package io.github.raghavsatyadev.dashlink.nav
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.togetherWith
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -17,6 +20,7 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.scene.rememberNavigationEventState
 import androidx.navigation3.scene.rememberSceneState
 import androidx.navigation3.ui.NavDisplay
+import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.appkit.nav3.LocalSharedTransitionScope
 import io.github.raghavsatyadev.appkit.nav3.NavTransitions
 
@@ -36,8 +40,17 @@ fun AppNavDisplay(nav: AppNav, env: AppEnv) {
         companionEntries(nav, env)
       }
     }
+  val motionOn = animationsEnabled()
+  val push = NavTransitions.push<NavKey>()
+  val pop = NavTransitions.pop<NavKey>()
+  val predictivePop = NavTransitions.predictivePop<NavKey>()
+  val snap = EnterTransition.None togetherWith ExitTransition.None
   SharedTransitionLayout {
-    CompositionLocalProvider(LocalAppNav provides nav, LocalSharedTransitionScope provides this) {
+    // Without a shared scope the card-to-detail bounds are off as well.
+    CompositionLocalProvider(
+      LocalAppNav provides nav,
+      LocalSharedTransitionScope provides if (motionOn) this else null,
+    ) {
       val onBack: () -> Unit = nav::back
       val entries =
         rememberDecoratedNavEntries(
@@ -58,9 +71,9 @@ fun AppNavDisplay(nav: AppNav, env: AppEnv) {
       NavDisplay(
         sceneState = sceneState,
         navigationEventState = backEventState,
-        transitionSpec = NavTransitions.push(),
-        popTransitionSpec = NavTransitions.pop(),
-        predictivePopTransitionSpec = NavTransitions.predictivePop(),
+        transitionSpec = { if (motionOn) push() else snap },
+        popTransitionSpec = { if (motionOn) pop() else snap },
+        predictivePopTransitionSpec = { edge -> if (motionOn) predictivePop(edge) else snap },
       )
     }
   }
