@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -25,7 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
-import io.github.raghavsatyadev.appkit.motion.LocalReduceMotion
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
@@ -77,7 +75,6 @@ fun App(
   /** Screens the platform wants opened (e.g. the Volume-Down re-pair gesture). */
   navRequests: Flow<NavKey>? = null,
   wrapTheme: Boolean = true,
-  reduceMotion: Boolean = false,
 ) {
   val sample =
     remember(prefs) {
@@ -149,16 +146,9 @@ fun App(
     }
     LaunchedEffect(Unit) { onFirstContent() }
   }
-  val contentWithMotion: @Composable () -> Unit = {
-    if (reduceMotion) {
-      CompositionLocalProvider(LocalReduceMotion provides true, content = body)
-    } else {
-      body()
-    }
-  }
   if (wrapTheme) {
-    ExpressiveAppTheme(mode = theme, palette = DashPalette, content = contentWithMotion)
+    ExpressiveAppTheme(mode = theme, palette = DashPalette, content = body)
   } else {
-    contentWithMotion()
+    body()
   }
 }
