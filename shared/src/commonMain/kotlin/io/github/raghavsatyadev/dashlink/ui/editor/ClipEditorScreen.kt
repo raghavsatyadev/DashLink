@@ -40,14 +40,14 @@ fun ClipEditorRoute(
   unavailableReason: String?,
   onSaveCopy: () -> Unit,
   onBack: () -> Unit,
-  onFindFaces: (() -> Unit)? = null,
+  faces: FaceActions? = null,
 ) {
   val player = rememberClipPlayer(clip.localPath)
   LaunchedEffect(player?.aspectRatio, player?.duration) {
     player?.aspectRatio?.takeIf { it > 0f }?.let { state.sourceAspect = it }
     player?.duration?.takeIf { it > 0.0 }?.let { state.durationMs = (it * 1000).toLong() }
   }
-  ClipEditorScreen(clip, state, player, unavailableReason, onSaveCopy, onBack, onFindFaces)
+  ClipEditorScreen(clip, state, player, unavailableReason, onSaveCopy, onBack, faces)
 }
 
 @Composable
@@ -58,11 +58,11 @@ fun ClipEditorScreen(
   unavailableReason: String?,
   onSaveCopy: () -> Unit,
   onBack: () -> Unit,
-  onFindFaces: (() -> Unit)? = null,
+  faces: FaceActions? = null,
 ) {
   val positionMs = player?.let { state.ms(it.sliderPos / 1000f) } ?: state.ms(state.trim.start)
   // Saving while faces are still being looked for would leave them in the copy.
-  val busy = state.export is ExportState.Running || state.faceScan is FaceScan.Running
+  val busy = state.export is ExportState.Running || state.findingFaces
   DashScaffold(
     title = "Edit a copy",
     subtitle = clip.title,
@@ -82,7 +82,7 @@ fun ClipEditorScreen(
     when (state.tool) {
       EditTool.Trim -> TrimPanel(state)
       EditTool.Crop -> CropPanel(state)
-      EditTool.Overlay -> OverlayPanel(state, positionMs, onFindFaces)
+      EditTool.Overlay -> OverlayPanel(state, positionMs, faces)
       EditTool.Export -> ExportPanel(state, clip.srtPath != null)
     }
   }
@@ -140,7 +140,15 @@ private fun EditorFacesLightPreview() =
         showFaces(listOf(FaceFrame(8_000, listOf(face, face.movedBy(0.3f, 0f)))), 6_000, 48_000)
         change(1) { it.copy(style = OverlayStyle.Solid, enabled = false) }
       }
-    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {}, onFindFaces = {})
+    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {}, faces = FaceActions({}, {}, {}))
+  }
+
+@Preview
+@Composable
+private fun EditorFaceDownloadDarkPreview() =
+  DashPreview(dark = true) {
+    val state = previewState(EditTool.Overlay) { faceScan = FaceScan.Downloading(0.35f) }
+    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {}, faces = FaceActions({}, {}, {}))
   }
 
 @Preview

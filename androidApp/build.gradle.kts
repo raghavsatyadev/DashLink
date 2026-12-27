@@ -116,6 +116,9 @@ android {
           "META-INF/third_party_licenses/**",
         )
     }
+    // OpenCV's native libraries are downloaded on first "Hide faces". libc++_shared comes from the
+    // same AAR and nothing else here needs it; a new library that does must remove that exclude.
+    jniLibs { excludes += listOf("**/libopencv_java4.so", "**/libc++_shared.so") }
   }
   splits {
     abi {
@@ -173,6 +176,8 @@ dependencies {
   ksp(appkit.room3.compiler.mp)
   // Phase 3 link: offline QR decode (ZXing) for DashScanPair; Ktor, crypto and lan-discovery come via :shared.
   implementation(libs.zxing.core)
+  // Face detection Java bindings only (see packaging.jniLibs above).
+  implementation(libs.opencv.android)
   implementation(libs.androidx.camera.view)
   implementation(appkit.cryptography.core)
   implementation(appkit.kotlinx.serialization.cbor)

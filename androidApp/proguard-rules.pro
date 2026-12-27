@@ -13,6 +13,10 @@
 # cryptography-kotlin's optional BouncyCastle bridge (only used when BC is on the classpath).
 -dontwarn org.bouncycastle.**
 
+# OpenCV ("Hide faces"): the library downloaded later finds native methods and CvException by name.
+-keepclasseswithmembernames,includedescriptorclasses class org.opencv.** { native <methods>; }
+-keep class org.opencv.core.CvException { *; }
+
 -renamesourcefileattribute SourceFile
 
 -assumenosideeffects class android.util.Log {

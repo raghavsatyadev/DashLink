@@ -9,7 +9,18 @@ plugins {
 
 kotlin { jvmToolchain(21) }
 
+// The openpnp jar carries native libraries for every platform (100 MB). Keep the Java bindings only:
+// the Windows DLL is downloaded on first "Hide faces".
+val opencv: Configuration by configurations.creating { isTransitive = false }
+val opencvBindings by
+  tasks.registering(Jar::class) {
+    archiveBaseName.set("opencv-bindings")
+    from({ zipTree(opencv.singleFile) }) { include("org/opencv/**") }
+  }
+
 dependencies {
+  opencv(libs.opencv.desktop)
+  implementation(files(opencvBindings))
   implementation(projects.shared)
   implementation(compose.desktop.currentOs)
   implementation(appkit.bundles.compose.mp)

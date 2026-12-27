@@ -24,6 +24,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.raghavsatyadev.dashlink.editor.ExportState
 import io.github.raghavsatyadev.dashlink.editor.FaceDetector
+import io.github.raghavsatyadev.dashlink.editor.FacePack
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.ui.editor.FaceScan
 import io.github.raghavsatyadev.dashlink.offload.LibraryNames
@@ -39,6 +40,7 @@ import io.github.raghavsatyadev.dashlink.ui.companion.OffloadQueueScreen
 import io.github.raghavsatyadev.dashlink.ui.companion.StorageSummary
 import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorRoute
 import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorState
+import io.github.raghavsatyadev.dashlink.ui.editor.FaceActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,22 +51,46 @@ import kotlinx.coroutines.withContext
 internal class ClipEditorViewModel(initialDurationMs: Long) : ViewModel() {
   val state = ClipEditorState(initialDurationMs)
   private var exportJob: Job? = null
+  private var faceJob: Job? = null
 
+  /** Downloads the detector if it isn't here yet, then looks through the trimmed part of the clip. */
   fun findFaces(local: LocalClip, detector: FaceDetector) {
-    if (state.faceScan is FaceScan.Running) return
+    if (state.findingFaces) return
     val from = state.ms(state.trim.start)
     val to = state.ms(state.trim.endInclusive)
-    state.faceScan = FaceScan.Running(0f)
-    viewModelScope.launch {
-      try {
-        state.showFaces(detector.detect(local.path, from, to) { state.faceScan = FaceScan.Running(it) }, from, to)
-      } catch (e: CancellationException) {
-        state.faceScan = FaceScan.Idle
-        throw e
-      } catch (e: Exception) {
-        state.faceScan = FaceScan.Failed(e.message ?: "unknown error")
+    val download = detector.pack.downloadBytes > 0
+    state.faceScan = if (download) FaceScan.Downloading(0f) else FaceScan.Running(0f)
+    state.faceRemovalPending = false
+    faceJob =
+      viewModelScope.launch {
+        try {
+          detector.pack.install { if (download) state.faceScan = FaceScan.Downloading(it) }
+          syncFacePack(detector.pack)
+          state.faceScan = FaceScan.Running(0f)
+          state.showFaces(detector.detect(local.path, from, to) { state.faceScan = FaceScan.Running(it) }, from, to)
+        } catch (e: CancellationException) {
+          state.faceScan = FaceScan.Idle
+          throw e
+        } catch (e: Exception) {
+          state.faceScan = FaceScan.Failed(e.message ?: "unknown error")
+        } finally {
+          syncFacePack(detector.pack)
+        }
       }
-    }
+  }
+
+  fun cancelFindFaces() {
+    faceJob?.cancel()
+  }
+
+  fun syncFacePack(pack: FacePack) {
+    state.faceDownloadBytes = pack.downloadBytes
+    state.faceInstalledBytes = pack.installedBytes
+  }
+
+  fun removeFacePack(pack: FacePack) {
+    state.faceRemovalPending = !pack.remove()
+    syncFacePack(pack)
   }
 
   fun startExport(local: LocalClip, exporter: VideoExporter) {
@@ -131,6 +157,8 @@ fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
         val vm = viewModel(key = "editor:${key.dashcamId}:${key.segmentId}") { ClipEditorViewModel(clip.durationSec * 1000L) }
         val state = vm.state
         val exporter = env.exporter
+        val detector = env.faceDetector
+        LaunchedEffect(vm, detector) { detector?.let { vm.syncFacePack(it.pack) } }
         var confirmCancel by remember { mutableStateOf(false) }
         val exporting = state.export is ExportState.Running
         if (LocalNavigationEventDispatcherOwner.current != null) {
@@ -157,7 +185,10 @@ fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
             if (local != null && exporter != null) vm.startExport(local, exporter)
           },
           onBack = requestBack,
-          onFindFaces = env.faceDetector?.let { detector -> local?.let { { vm.findFaces(it, detector) } } },
+          faces =
+            if (detector != null && local != null) {
+              FaceActions({ vm.findFaces(local, detector) }, vm::cancelFindFaces, { vm.removeFacePack(detector.pack) })
+            } else null,
         )
         if (confirmCancel) {
           AlertDialog(

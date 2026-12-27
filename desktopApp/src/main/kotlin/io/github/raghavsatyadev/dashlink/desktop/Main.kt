@@ -31,6 +31,7 @@ import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
 import io.github.raghavsatyadev.dashlink.App
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.desktop.editor.FfmpegExporter
+import io.github.raghavsatyadev.dashlink.desktop.editor.YuNetFaceDetector
 import io.github.raghavsatyadev.dashlink.desktopPrefs
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPalette
@@ -65,6 +66,7 @@ fun main() {
   val sync = desktopSync(dataDir, dev, link, offload)
   val apkPush = DesktopApkPusher(link)
   val exporter = FfmpegExporter()
+  val faceDetector = YuNetFaceDetector.create()
   val tray =
     TrayIcon.create(
       tooltip = name,
@@ -135,6 +137,7 @@ fun main() {
               link = link,
               offloadHub = offload,
               exporter = exporter,
+              faceDetector = faceDetector,
               sync = sync,
               apkPush = apkPush,
             )

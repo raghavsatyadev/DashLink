@@ -40,6 +40,11 @@
 -keep class dev.whyoleg.cryptography.** { *; }
 -keep class dev.nucleusframework.** { *; }
 
+# --- OpenCV ("Hide faces"): the downloaded DLL finds native methods and CvException by name. ---
+-keepclasseswithmembernames,includedescriptorclasses class org.opencv.** { native <methods>; }
+-keep class org.opencv.core.CvException { *; }
+-dontwarn org.opencv.**
+
 # --- Optional parts of libraries the app never reaches. ---
 -dontwarn org.slf4j.**
 -dontwarn javax.annotation.**

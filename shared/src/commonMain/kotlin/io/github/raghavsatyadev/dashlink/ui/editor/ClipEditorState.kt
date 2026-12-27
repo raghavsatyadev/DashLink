@@ -26,6 +26,9 @@ enum class EditTool(val label: String) {
 sealed interface FaceScan {
   data object Idle : FaceScan
 
+  /** Getting the detector, the first time only. */
+  data class Downloading(val progress: Float) : FaceScan
+
   data class Running(val progress: Float) : FaceScan
 
   data class Done(val found: Int, val fromMs: Long, val toMs: Long) : FaceScan
@@ -54,6 +57,14 @@ class ClipEditorState(durationMs: Long) {
   var stripGpsSpeed by mutableStateOf(true)
   var export by mutableStateOf<ExportState>(ExportState.Idle)
   var faceScan by mutableStateOf<FaceScan>(FaceScan.Idle)
+  /** What the face detector still has to download, and takes on disk (see `FacePack`). */
+  var faceDownloadBytes by mutableStateOf(0L)
+  var faceInstalledBytes by mutableStateOf(0L)
+  /** The download could not be deleted while in use; it goes at the next start. */
+  var faceRemovalPending by mutableStateOf(false)
+
+  val findingFaces: Boolean
+    get() = faceScan is FaceScan.Downloading || faceScan is FaceScan.Running
   /** How newly found faces are hidden; the user picks it. */
   var faceStyle by mutableStateOf(OverlayStyle.Blur)
 

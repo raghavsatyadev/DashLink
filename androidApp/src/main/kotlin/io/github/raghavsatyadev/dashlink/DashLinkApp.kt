@@ -12,10 +12,13 @@ import androidx.core.content.ContextCompat
 import io.github.raghavsatyadev.appkit.diagnostics.AndroidDiagnosticsPlatform
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsConfig
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.dashlink.editor.YuNetFaceDetector
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 
 class DashLinkApp : Application() {
   val prefs by lazy { androidPrefs(this) }
+  /** One per process: it owns the downloaded face detection files. */
+  val faceDetector by lazy { YuNetFaceDetector(this) }
 
   override fun onCreate() {
     super.onCreate()

@@ -79,6 +79,7 @@ class MainActivity : ComponentActivity() {
         requestLinkPermissions = linkPermissions::request,
         offloadHub = AndroidOffload.get(this),
         exporter = Media3Exporter(this),
+        faceDetector = app.faceDetector,
         sync = AndroidSync.get(this),
         apkPush = apkPusher,
         navRequests = navRequests,

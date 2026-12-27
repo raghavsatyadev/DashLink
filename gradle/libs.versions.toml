@@ -30,8 +30,14 @@ lifecycleService = "2.12.0-rc01"
 ktorClientCio = "3.6.3"
 # Media3 effect (BitmapOverlay/OverlayEffect for the ClipEditor); keep on the AppKit catalog's `media3` version.
 media3Effect = "1.12.0-rc02"
+# OpenCV Java bindings for "Hide faces" (YuNet). The native libraries are not packaged: they are
+# downloaded on first use and must be the same versions (see FacePackAssets).
+opencvAndroid = "4.14.0"
+opencvDesktop = "4.9.0-0"
 
 [libraries]
+opencv-android = { module = "org.opencv:opencv", version.ref = "opencvAndroid" }
+opencv-desktop = { module = "org.openpnp:opencv", version.ref = "opencvDesktop" }
 androidx-camera-core = { module = "androidx.camera:camera-core", version.ref = "camerax" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "camerax" }
 androidx-camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }

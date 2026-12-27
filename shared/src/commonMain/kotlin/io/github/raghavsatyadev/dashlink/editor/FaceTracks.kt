@@ -3,11 +3,11 @@ package io.github.raghavsatyadev.dashlink.editor
 /** The faces seen in one sampled frame, at [timeMs] of the original clip. */
 data class FaceFrame(val timeMs: Long, val faces: List<NormRect>)
 
-/**
- * Finds faces in a clip, on this device only. No platform supplies one yet: it needs a detector
- * library, and adding one is the owner's decision. Until then the editor offers follow points.
- */
+/** Finds faces in a clip, on this device only. */
 interface FaceDetector {
+  /** What has to be downloaded before [detect] can run. */
+  val pack: FacePack
+
   /** Samples [path] between [startMs] and [endMs] (about 10 frames a second) and returns every face. */
   suspend fun detect(path: String, startMs: Long, endMs: Long, onProgress: (Float) -> Unit): List<FaceFrame>
 }
