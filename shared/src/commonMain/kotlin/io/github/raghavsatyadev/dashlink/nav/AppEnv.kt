@@ -8,6 +8,7 @@ import io.github.raghavsatyadev.appkit.sample.SampleMode
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppPrefs
 import io.github.raghavsatyadev.dashlink.AppRole
+import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.link.PeerKind
 import io.github.raghavsatyadev.dashlink.offload.FakeOffloadController
@@ -55,6 +56,8 @@ class AppEnv(
   val sync: SyncController = FakeSyncController(),
   /** Client-pushed APK update action (Dev + Git Android and Desktop; null in Prod Android). */
   val apkPush: ApkPushController? = null,
+  /** On-device face finding for "Hide faces"; null until a platform supplies one. */
+  val faceDetector: FaceDetector? = null,
 ) {
   /** Simulated offload for the sample dashcams. */
   val sampleOffload: OffloadController by lazy { FakeOffloadController() }

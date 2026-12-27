@@ -23,7 +23,9 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.raghavsatyadev.dashlink.editor.ExportState
+import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
+import io.github.raghavsatyadev.dashlink.ui.editor.FaceScan
 import io.github.raghavsatyadev.dashlink.offload.LibraryNames
 import io.github.raghavsatyadev.dashlink.offload.LocalClip
 import io.github.raghavsatyadev.dashlink.offload.formatLocalTime
@@ -47,6 +49,23 @@ import kotlinx.coroutines.withContext
 internal class ClipEditorViewModel(initialDurationMs: Long) : ViewModel() {
   val state = ClipEditorState(initialDurationMs)
   private var exportJob: Job? = null
+
+  fun findFaces(local: LocalClip, detector: FaceDetector) {
+    if (state.faceScan is FaceScan.Running) return
+    val from = state.ms(state.trim.start)
+    val to = state.ms(state.trim.endInclusive)
+    state.faceScan = FaceScan.Running(0f)
+    viewModelScope.launch {
+      try {
+        state.showFaces(detector.detect(local.path, from, to) { state.faceScan = FaceScan.Running(it) }, from, to)
+      } catch (e: CancellationException) {
+        state.faceScan = FaceScan.Idle
+        throw e
+      } catch (e: Exception) {
+        state.faceScan = FaceScan.Failed(e.message ?: "unknown error")
+      }
+    }
+  }
 
   fun startExport(local: LocalClip, exporter: VideoExporter) {
     if (state.export is ExportState.Running) return
@@ -138,6 +157,7 @@ fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
             if (local != null && exporter != null) vm.startExport(local, exporter)
           },
           onBack = requestBack,
+          onFindFaces = env.faceDetector?.let { detector -> local?.let { { vm.findFaces(it, detector) } } },
         )
         if (confirmCancel) {
           AlertDialog(

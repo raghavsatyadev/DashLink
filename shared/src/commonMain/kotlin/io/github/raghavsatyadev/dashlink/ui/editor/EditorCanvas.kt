@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -41,6 +43,7 @@ import kotlin.math.ceil
 fun EditorCanvas(state: ClipEditorState, positionMs: Long, videoLayer: GraphicsLayer? = null, modifier: Modifier = Modifier) {
   val accent = MaterialTheme.colorScheme.primary
   val blurLayers = List(state.overlays.size) { rememberGraphicsLayer() }
+  val playhead by rememberUpdatedState(positionMs)
   Canvas(
     modifier.fillMaxSize().pointerInput(state) {
       detectDragGestures { change, drag ->
@@ -50,7 +53,7 @@ fun EditorCanvas(state: ClipEditorState, positionMs: Long, videoLayer: GraphicsL
         val dy = drag.y / video.height
         when (state.tool) {
           EditTool.Crop -> state.moveCrop(dx, dy)
-          EditTool.Overlay -> state.moveSelected(dx, dy)
+          EditTool.Overlay -> state.moveSelected(dx, dy, playhead)
           else -> Unit
         }
       }
@@ -64,9 +67,16 @@ fun EditorCanvas(state: ClipEditorState, positionMs: Long, videoLayer: GraphicsL
     }
     state.overlays.forEachIndexed { i, o ->
       val active = positionMs in o.startMs..o.endMs
-      val r = video.place(o.rect)
+      val selected = i == state.selected
+      // Found faces are many: draw each only while it is on screen.
+      if (o.face != null && !active && !selected) return@forEachIndexed
+      val r = video.place(o.rectAt(positionMs))
+      if (!o.enabled) {
+        drawDashed(r, Color.White.copy(alpha = 0.6f))
+        return@forEachIndexed
+      }
       if (o.style == OverlayStyle.Blur && active) drawPrivacyBlur(r, o.shape, video, videoLayer, blurLayers[i])
-      drawOverlay(r, o, accent, active, selected = i == state.selected)
+      drawOverlay(r, o, accent, active, selected)
     }
   }
 }
@@ -127,8 +137,8 @@ private fun DrawScope.drawOverlay(r: Rect, o: TimedOverlay, accent: Color, activ
       }
     }
   }
-  if (selected) {
-    val dashed = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)))
-    drawRect(Color.White, r.topLeft, r.size, style = dashed)
-  }
+  if (selected) drawDashed(r, Color.White)
 }
+
+private fun DrawScope.drawDashed(r: Rect, color: Color) =
+  drawRect(color, r.topLeft, r.size, style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f))))

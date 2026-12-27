@@ -3,6 +3,7 @@ package io.github.raghavsatyadev.dashlink.desktop.editor
 import io.github.raghavsatyadev.dashlink.editor.EditSpec
 import io.github.raghavsatyadev.dashlink.editor.EditedCopies
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
+import io.github.raghavsatyadev.dashlink.editor.findFfmpeg
 import io.github.raghavsatyadev.dashlink.offload.LocalClip
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -19,7 +20,7 @@ import kotlinx.coroutines.withContext
  * `-movflags +faststart`, and `-map_metadata -1` when GPS & Speed are stripped. Originals are only
  * read; the copy goes to `edited/`.
  */
-class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
+class FfmpegExporter(private val ffmpeg: File? = findFfmpeg()) : VideoExporter {
   /** `-/filter_complex <file>` needs ffmpeg 7+; older builds only know `-filter_complex_script`. */
   private val modernScripts: Boolean by lazy { ffmpeg?.let(::majorVersion)?.let { it >= 7 } ?: true }
 
@@ -34,8 +35,8 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
       val out = EditedCopies.newOutput(clip)
       val work = EditedCopies.scratch(out, ".work").apply { mkdirs() }
       try {
-        val (w, h) = frameSize(exe, source)
-        val graph = FfmpegGraph(spec, work, w, h, EditedCopies.telemetry(clip, spec).takeIf { spec.burnTelemetry }.orEmpty())
+        val video = videoInfo(exe, source)
+        val graph = FfmpegGraph(spec, work, video.width, video.height, video.fps, EditedCopies.telemetry(clip, spec).takeIf { spec.burnTelemetry }.orEmpty())
         val script = File(work, "graph.txt").apply { writeText(graph.script) }
         val args = buildList {
           addAll(listOf(exe.absolutePath, "-hide_banner", "-nostdin", "-y", "-loglevel", "error"))
@@ -47,7 +48,7 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
           addAll(listOf("-t", FfmpegGraph.sec(spec.durationMs), "-movflags", "+faststart", "-progress", "pipe:1", "-nostats"))
           add(out.absolutePath)
         }
-        run(args, spec.durationMs, onProgress)
+        run(args, spec.durationMs, graph.masks, onProgress)
         EditedCopies.writeTelemetrySidecar(clip, spec, out)
         onProgress(1f)
         out.absolutePath
@@ -61,10 +62,12 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
     }
 
   /** Runs ffmpeg; cancelling the coroutine kills the process (which also ends the blocked pipe read). */
-  private suspend fun run(args: List<String>, durationMs: Long, onProgress: (Float) -> Unit) {
+  private suspend fun run(args: List<String>, durationMs: Long, masks: FfmpegMasks?, onProgress: (Float) -> Unit) {
     val p = ProcessBuilder(args).start()
     val errors = StringBuffer()
     val drain = Thread { p.errorStream.bufferedReader().forEachLine { if (errors.length < 4000) errors.append(it).append('\n') } }.apply { isDaemon = true; start() }
+    // Fails with a broken pipe when ffmpeg stops reading early; ffmpeg's exit code tells the story.
+    val feed = Thread { runCatching { p.outputStream.buffered().use { out -> masks?.write(out) } } }.apply { isDaemon = true; start() }
     try {
       coroutineScope {
         val reader =
@@ -84,6 +87,7 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
       }
       val code = runInterruptible { p.waitFor() }
       drain.join(1000)
+      feed.join(1000)
       if (code != 0) error("ffmpeg failed ($code): ${errors.toString().trim().lines().takeLast(3).joinToString(" ")}")
     } finally {
       if (p.isAlive) {
@@ -93,15 +97,18 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
     }
   }
 
-  /** Display size after rotation, read from `ffmpeg -i` (ffprobe may not be installed). */
-  private fun frameSize(exe: File, source: File): Pair<Int, Int> {
+  private data class VideoInfo(val width: Int, val height: Int, val fps: Double)
+
+  /** Display size after rotation and frame rate, read from `ffmpeg -i` (ffprobe may not be installed). */
+  private fun videoInfo(exe: File, source: File): VideoInfo {
     val p = ProcessBuilder(exe.absolutePath, "-hide_banner", "-nostdin", "-i", source.absolutePath).redirectErrorStream(true).start()
     val info = p.inputStream.bufferedReader().readText()
     p.waitFor()
     val m = Regex("""Video: .*?, (\d{2,5})x(\d{2,5})""").find(info) ?: error("Couldn't read the clip's video size")
     val (w, h) = m.destructured.let { (a, b) -> a.toInt() to b.toInt() }
     val rot = Regex("""rotation of (-?[\d.]+) degrees""").find(info)?.groupValues?.get(1)?.toDoubleOrNull()?.toInt() ?: 0
-    return if (rot % 180 != 0) h to w else w to h
+    val fps = Regex("""([\d.]+) fps""").find(info)?.groupValues?.get(1)?.toDoubleOrNull()?.takeIf { it in 1.0..120.0 } ?: 30.0
+    return if (rot % 180 != 0) VideoInfo(h, w, fps) else VideoInfo(w, h, fps)
   }
 
   companion object {
@@ -113,13 +120,5 @@ class FfmpegExporter(private val ffmpeg: File? = findOnPath()) : VideoExporter {
         p.waitFor()
         Regex("""ffmpeg version n?(\d+)\.""").find(first)?.groupValues?.get(1)?.toInt()
       }.getOrNull()
-
-    fun findOnPath(): File? {
-      val names = if (System.getProperty("os.name").lowercase().startsWith("windows")) listOf("ffmpeg.exe") else listOf("ffmpeg")
-      return System.getenv("PATH").orEmpty().split(File.pathSeparatorChar).asSequence()
-        .filter { it.isNotBlank() }
-        .flatMap { dir -> names.map { File(dir.trim('"'), it) } }
-        .firstOrNull { it.isFile && it.canExecute() }
-    }
   }
 }

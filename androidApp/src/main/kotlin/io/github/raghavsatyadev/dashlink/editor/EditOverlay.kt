@@ -29,7 +29,7 @@ internal fun TimedOverlay.activeAt(copyMs: Long) = copyMs in startMs..endMs
  * One frame-sized bitmap with every highlight, solid mask and telemetry line active at a frame's
  * time (see [CopyClock]). Blur shapes are [RegionBlurEffect]'s job; one that reaches this class is
  * the fallback for a device that cannot run that shader, and is painted opaque so it still hides
- * the area. The bitmap is only redrawn when the active set changes.
+ * the area. The bitmap is only redrawn when a shape appears, moves or goes.
  */
 @OptIn(UnstableApi::class)
 internal class EditOverlay(private val overlays: List<TimedOverlay>, private val cues: List<SrtCue>) : BitmapOverlay() {
@@ -47,20 +47,23 @@ internal class EditOverlay(private val overlays: List<TimedOverlay>, private val
     val t = clock.ms(presentationTimeUs)
     val active = overlays.filter { it.activeAt(t) }
     val cue = cues.firstOrNull { t >= it.startMs && t < it.endMs }
-    val k = "${active.hashCode()}|${cue?.startMs}"
+    // Where each shape is now is part of the key, so moving ones are redrawn.
+    val k = "${active.map { it.style to it.rectAt(t) }.hashCode()}|${cue?.startMs}"
     val current = bitmap
     if (k == key && current != null) return current
     key = k
-    return draw(active, cue?.text).also { bitmap = it }
+    return draw(active, t, cue?.text).also { bitmap = it }
   }
 
-  private fun draw(active: List<TimedOverlay>, text: String?): Bitmap {
+  private fun draw(active: List<TimedOverlay>, t: Long, text: String?): Bitmap {
     val w = size.width.coerceAtLeast(2)
     val h = size.height.coerceAtLeast(2)
-    val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+    // One bitmap is reused: media3 re-uploads it because drawing changes its generation id.
+    val bmp = bitmap?.takeIf { it.width == w && it.height == h }?.apply { eraseColor(Color.TRANSPARENT) } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bmp)
     active.forEach { o ->
-      val r = RectF(o.rect.left * w, o.rect.top * h, o.rect.right * w, o.rect.bottom * h)
+      val at = o.rectAt(t)
+      val r = RectF(at.left * w, at.top * h, at.right * w, at.bottom * h)
       val paint = paintFor(o.style, h)
       if (o.shape == OverlayShape.Circle) canvas.drawOval(r, paint) else canvas.drawRect(r, paint)
     }

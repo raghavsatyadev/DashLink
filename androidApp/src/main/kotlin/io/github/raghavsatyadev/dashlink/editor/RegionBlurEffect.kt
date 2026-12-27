@@ -25,7 +25,18 @@ internal class RegionBlurEffect(private val regions: List<TimedOverlay>) : GlEff
 }
 
 /** A region with its tiny averaging texture; [box] is x, y, width, height with y up, as GL samples. */
-private class BlurGrid(val region: TimedOverlay, val box: FloatArray, val cols: Int, val rows: Int, val texId: Int, val fboId: Int)
+private class BlurGrid(val region: TimedOverlay, val cols: Int, val rows: Int, val texId: Int, val fboId: Int) {
+  val box = FloatArray(4)
+
+  /** Follows the region to where it is at [copyMs]. */
+  fun moveTo(copyMs: Long) {
+    val r = region.rectAt(copyMs)
+    box[0] = r.left
+    box[1] = 1f - r.bottom
+    box[2] = r.width
+    box[3] = r.height
+  }
+}
 
 @OptIn(UnstableApi::class)
 private class RegionBlurProgram(private val regions: List<TimedOverlay>, private val useHdr: Boolean) :
@@ -56,27 +67,38 @@ private class RegionBlurProgram(private val regions: List<TimedOverlay>, private
     try {
       releaseGrids()
       frame = Size(inputWidth, inputHeight)
-      grids = regions.filter { it.rect.width > 0f && it.rect.height > 0f }.map(::grid)
+      grids = regions.filter { o -> rects(o).any { it.width > 0f && it.height > 0f } }.map(::grid)
     } catch (e: GlUtil.GlException) {
       throw VideoFrameProcessingException(e)
     }
     return frame
   }
 
+  private fun rects(o: TimedOverlay) = o.path.map { it.rect }.ifEmpty { listOf(o.rect) }
+
+  /**
+   * The grid is sized once: the fewest cells any point of the region's path asks for, so a moving
+   * region is never blurred less than a still one of the same size.
+   */
   private fun grid(o: TimedOverlay): BlurGrid {
-    val r = o.rect
-    val w = r.width * frame.width
-    val h = r.height * frame.height
-    val cell = PrivacyBlur.cell(minOf(w, h), minOf(frame.width, frame.height).toFloat())
-    val cols = ceil(w / cell).toInt().coerceAtLeast(1)
-    val rows = ceil(h / cell).toInt().coerceAtLeast(1)
+    val short = minOf(frame.width, frame.height).toFloat()
+    val counts =
+      rects(o).filter { it.width > 0f && it.height > 0f }.map {
+        val w = it.width * frame.width
+        val h = it.height * frame.height
+        val cell = PrivacyBlur.cell(minOf(w, h), short)
+        ceil(w / cell).toInt() to ceil(h / cell).toInt()
+      }
+    val cols = counts.minOf { it.first }.coerceAtLeast(1)
+    val rows = counts.minOf { it.second }.coerceAtLeast(1)
     val tex = GlUtil.createTexture(cols, rows, useHdr)
-    return BlurGrid(o, floatArrayOf(r.left, 1f - r.bottom, r.width, r.height), cols, rows, tex, GlUtil.createFboForTexture(tex))
+    return BlurGrid(o, cols, rows, tex, GlUtil.createFboForTexture(tex))
   }
 
   override fun drawFrame(inputTexId: Int, presentationTimeUs: Long) {
     val t = clock.ms(presentationTimeUs)
     val active = grids.filter { it.region.activeAt(t) }
+    active.forEach { it.moveTo(t) }
     try {
       // The base class has already bound the output frame; remember it while the grids are drawn.
       val output = IntArray(1)

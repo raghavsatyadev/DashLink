@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
 
 /**
  * Android export with Media3 Transformer: [MediaItem.ClippingConfiguration] for the trim, [Crop]
- * (even pixel sizes, so every encoder accepts it), [RegionBlurEffect] for privacy blurs, and one
- * [OverlayEffect] for the other shapes and burned-in telemetry. Reads the original, writes only a
+ * (even pixel sizes, so every encoder accepts it), [RegionBlurEffect] for privacy blurs, and
+ * [OverlayEffect]s for the other shapes and burned-in telemetry. Reads the original, writes only a
  * new file under `edited/`.
  */
 @OptIn(UnstableApi::class)
@@ -86,18 +86,19 @@ class Media3Exporter(context: Context) : VideoExporter {
       )
       .build()
 
-  /** Blur shapes on the copy's timeline, placed in the whole original frame (they run before the crop). */
-  private fun EditSpec.blurs() = copy(crop = NormRect.Full).overlaysForOutput().filter { it.style == OverlayStyle.Blur }
+  private fun EditSpec.blurs() = overlaysForOutput().filter { it.style == OverlayStyle.Blur }
 
+  /** Every shape is drawn on the original frame (where its rects are), then the crop, then telemetry. */
   private fun videoEffects(source: File, spec: EditSpec, cues: List<SrtCue>, opaqueBlurs: Boolean): List<Effect> {
     val effects = mutableListOf<Effect>()
     val blurs = spec.blurs()
     if (blurs.isNotEmpty()) {
       effects += if (opaqueBlurs) OverlayEffect(listOf(EditOverlay(blurs, emptyList()))) else RegionBlurEffect(blurs)
     }
+    val shapes = spec.overlaysForOutput().filter { it.style != OverlayStyle.Blur }
+    if (shapes.isNotEmpty()) effects += OverlayEffect(listOf(EditOverlay(shapes, emptyList())))
     if (spec.crop != NormRect.Full) effects += evenCrop(source, spec.crop)
-    val overlays = spec.overlaysForOutput().filter { it.style != OverlayStyle.Blur }
-    if (overlays.isNotEmpty() || cues.isNotEmpty()) effects += OverlayEffect(listOf(EditOverlay(overlays, cues)))
+    if (cues.isNotEmpty()) effects += OverlayEffect(listOf(EditOverlay(emptyList(), cues)))
     return effects
   }
 

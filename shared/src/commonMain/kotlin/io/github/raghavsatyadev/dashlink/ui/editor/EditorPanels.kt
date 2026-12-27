@@ -10,12 +10,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -23,8 +21,6 @@ import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.dashlink.editor.CropAspect
 import io.github.raghavsatyadev.dashlink.editor.ExportState
 import io.github.raghavsatyadev.dashlink.editor.NormRect
-import io.github.raghavsatyadev.dashlink.editor.OverlayShape
-import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
 import io.github.raghavsatyadev.dashlink.ui.companion.EvidenceBanner
 
 private const val MIN_SPAN = 0.02f
@@ -56,32 +52,6 @@ fun CropPanel(state: ClipEditorState) {
 }
 
 @Composable
-fun OverlayPanel(state: ClipEditorState) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      OverlayShape.entries.forEach { OutlinedButton(onClick = { state.addOverlay(it) }) { Text("+ ${it.label}") } }
-    }
-    if (state.overlays.isNotEmpty()) {
-      ChipRow(state.overlays.indices.toList(), { "${state.overlays[it].shape.label} ${it + 1}" }, state.selected) { state.selected = it }
-    }
-    val o = state.selectedOverlay
-    if (o == null) {
-      Text("Add a shape to highlight something or hide a face or number plate. Drag it on the video to place it.", style = MaterialTheme.typography.bodyMedium)
-      return@Column
-    }
-    ChipRow(OverlayStyle.entries, { it.label }, o.style) { s -> state.updateSelected { it.copy(style = s) } }
-    if (o.shape == OverlayShape.Rectangle) {
-      LabeledSlider("Width", o.rect.width) { state.resizeSelected(it, o.rect.height) }
-    }
-    LabeledSlider(if (o.shape == OverlayShape.Rectangle) "Height" else "Size", o.rect.height) { state.resizeSelected(o.rect.width, it) }
-    LabeledRange("Shown ${clock(o.startMs)} – ${clock(o.endMs)}", state.fraction(o.startMs)..state.fraction(o.endMs)) { r ->
-      state.updateSelected { it.copy(startMs = state.ms(r.start), endMs = state.ms(r.endInclusive)) }
-    }
-    TextButton(onClick = state::removeSelected) { Text("Remove shape") }
-  }
-}
-
-@Composable
 fun ExportPanel(state: ClipEditorState, hasTelemetry: Boolean) {
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     SwitchRow(
@@ -107,20 +77,20 @@ fun ExportPanel(state: ClipEditorState, hasTelemetry: Boolean) {
 }
 
 @Composable
-private fun <T> ChipRow(items: List<T>, label: (T) -> String, selected: T, onSelect: (T) -> Unit) {
+internal fun <T> ChipRow(items: List<T>, label: (T) -> String, selected: T, onSelect: (T) -> Unit) {
   Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     items.forEach { FilterChip(selected = it == selected, onClick = { onSelect(it) }, label = { Text(label(it)) }) }
   }
 }
 
 @Composable
-private fun LabeledSlider(label: String, value: Float, onChange: (Float) -> Unit) {
+internal fun LabeledSlider(label: String, value: Float, onChange: (Float) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelLarge)
   Slider(value = value, onValueChange = onChange, valueRange = 0.05f..1f)
 }
 
 @Composable
-private fun LabeledRange(label: String, value: ClosedFloatingPointRange<Float>, onChange: (ClosedFloatingPointRange<Float>) -> Unit) {
+internal fun LabeledRange(label: String, value: ClosedFloatingPointRange<Float>, onChange: (ClosedFloatingPointRange<Float>) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelLarge)
   RangeSlider(value = value, onValueChange = { if (it.endInclusive - it.start >= MIN_SPAN) onChange(it) })
 }

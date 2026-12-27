@@ -27,6 +27,7 @@ import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
 import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
+import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.nav.AppEnv
 import io.github.raghavsatyadev.dashlink.nav.AppNav
@@ -72,6 +73,7 @@ fun App(
   exporter: VideoExporter? = null,
   sync: SyncController? = null,
   apkPush: ApkPushController? = null,
+  faceDetector: FaceDetector? = null,
   /** Screens the platform wants opened (e.g. the Volume-Down re-pair gesture). */
   navRequests: Flow<NavKey>? = null,
   wrapTheme: Boolean = true,
@@ -103,6 +105,7 @@ fun App(
         exporter,
         sync ?: FakeSyncController(),
         apkPush,
+        faceDetector,
       )
     }
   val theme by prefs.theme.collectAsState()

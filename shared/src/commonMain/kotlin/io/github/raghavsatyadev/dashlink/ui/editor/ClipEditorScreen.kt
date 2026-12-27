@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.VideoPlayerState
 import io.github.raghavsatyadev.dashlink.editor.CropAspect
 import io.github.raghavsatyadev.dashlink.editor.ExportState
+import io.github.raghavsatyadev.dashlink.editor.FaceFrame
 import io.github.raghavsatyadev.dashlink.editor.NormRect
 import io.github.raghavsatyadev.dashlink.editor.OverlayShape
 import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
@@ -39,13 +40,14 @@ fun ClipEditorRoute(
   unavailableReason: String?,
   onSaveCopy: () -> Unit,
   onBack: () -> Unit,
+  onFindFaces: (() -> Unit)? = null,
 ) {
   val player = rememberClipPlayer(clip.localPath)
   LaunchedEffect(player?.aspectRatio, player?.duration) {
     player?.aspectRatio?.takeIf { it > 0f }?.let { state.sourceAspect = it }
     player?.duration?.takeIf { it > 0.0 }?.let { state.durationMs = (it * 1000).toLong() }
   }
-  ClipEditorScreen(clip, state, player, unavailableReason, onSaveCopy, onBack)
+  ClipEditorScreen(clip, state, player, unavailableReason, onSaveCopy, onBack, onFindFaces)
 }
 
 @Composable
@@ -56,9 +58,11 @@ fun ClipEditorScreen(
   unavailableReason: String?,
   onSaveCopy: () -> Unit,
   onBack: () -> Unit,
+  onFindFaces: (() -> Unit)? = null,
 ) {
   val positionMs = player?.let { state.ms(it.sliderPos / 1000f) } ?: state.ms(state.trim.start)
-  val busy = state.export is ExportState.Running
+  // Saving while faces are still being looked for would leave them in the copy.
+  val busy = state.export is ExportState.Running || state.faceScan is FaceScan.Running
   DashScaffold(
     title = "Edit a copy",
     subtitle = clip.title,
@@ -66,7 +70,7 @@ fun ClipEditorScreen(
     bottomBar = { ActionBar("Save as new copy", onSaveCopy, primaryEnabled = !busy && unavailableReason == null && state.durationMs > 0) },
   ) {
     val video = rememberGraphicsLayer()
-    ClipSurface(player, "Original clip (read-only)", capture = video) { EditorCanvas(state, positionMs, video.takeIf { player != null }) }
+    ClipSurface(player, clip.localPath, "Original clip (read-only)", capture = video) { EditorCanvas(state, positionMs, video.takeIf { player != null }) }
     PlayerControls(player, state.trim.start) {
       val maxStart = (state.trim.endInclusive - 0.02f).coerceAtLeast(0f)
       state.trim = it.coerceIn(0f, maxStart)..state.trim.endInclusive
@@ -78,7 +82,7 @@ fun ClipEditorScreen(
     when (state.tool) {
       EditTool.Trim -> TrimPanel(state)
       EditTool.Crop -> CropPanel(state)
-      EditTool.Overlay -> OverlayPanel(state)
+      EditTool.Overlay -> OverlayPanel(state, positionMs, onFindFaces)
       EditTool.Export -> ExportPanel(state, clip.srtPath != null)
     }
   }
@@ -122,6 +126,31 @@ private fun EditorShapesDarkPreview() =
         addOverlay(OverlayShape.Circle, OverlayStyle.Blur)
         addOverlay(OverlayShape.Rectangle)
         freeCrop = NormRect(0.05f, 0.1f, 0.95f, 0.9f)
+      }
+    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {})
+  }
+
+@Preview
+@Composable
+private fun EditorFacesLightPreview() =
+  DashPreview(dark = false) {
+    val state =
+      previewState(EditTool.Overlay) {
+        val face = NormRect(0.3f, 0.3f, 0.4f, 0.5f)
+        showFaces(listOf(FaceFrame(8_000, listOf(face, face.movedBy(0.3f, 0f)))), 6_000, 48_000)
+        change(1) { it.copy(style = OverlayStyle.Solid, enabled = false) }
+      }
+    ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {}, onFindFaces = {})
+  }
+
+@Preview
+@Composable
+private fun EditorFollowDarkPreview() =
+  DashPreview(dark = true) {
+    val state =
+      previewState(EditTool.Overlay) {
+        addOverlay(OverlayShape.Rectangle, OverlayStyle.Solid)
+        addFollowPoint(6_000)
       }
     ClipEditorScreen(SampleData.clips[1], state, null, null, {}, {})
   }

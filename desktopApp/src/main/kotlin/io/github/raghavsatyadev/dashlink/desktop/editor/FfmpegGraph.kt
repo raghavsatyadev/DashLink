@@ -2,10 +2,10 @@ package io.github.raghavsatyadev.dashlink.desktop.editor
 
 import io.github.raghavsatyadev.dashlink.editor.EditSpec
 import io.github.raghavsatyadev.dashlink.editor.NormRect
-import io.github.raghavsatyadev.dashlink.editor.OverlayShape
 import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
+import io.github.raghavsatyadev.dashlink.editor.PrivacyBlur
 import io.github.raghavsatyadev.dashlink.editor.SrtCue
-import java.awt.BasicStroke
+import io.github.raghavsatyadev.dashlink.editor.TimedOverlay
 import java.awt.Color
 import java.awt.Font
 import java.awt.Graphics2D
@@ -16,48 +16,53 @@ import java.util.Locale
 import javax.imageio.ImageIO
 
 /**
- * Builds the ffmpeg filtergraph for an [EditSpec] in pixels: even-sized `crop`, then each shape as
- * a timed `overlay` (PNG rings/masks drawn with Java2D; blur is a real `boxblur` of that region,
- * circle-masked with `alphamerge`), then the telemetry strip as one concat-demuxer image stream.
- * Extra inputs (PNGs, the concat list) go in [inputs] in order, starting at input 1.
+ * Builds the ffmpeg filtergraph for an [EditSpec]. Shapes are drawn on the ORIGINAL frame: each
+ * layer (one per blur strength, black blocks, highlights) is a full-frame picture cut out by its
+ * moving mask ([FfmpegMasks], input 1) and laid over the video. Blur averages the frame into
+ * [PrivacyBlur.cell]-sized blocks and paints them back smoothly, like the Android shader. Then the
+ * even-sized `crop`, then the telemetry strip as one concat-demuxer image stream. Extra inputs go in
+ * [inputs] in order, starting at input 1.
  */
-internal class FfmpegGraph(private val spec: EditSpec, private val work: File, srcW: Int, srcH: Int, cues: List<SrtCue>) {
+internal class FfmpegGraph(
+  private val spec: EditSpec,
+  private val work: File,
+  private val srcW: Int,
+  private val srcH: Int,
+  fps: Double,
+  cues: List<SrtCue>,
+) {
   val inputs = mutableListOf<List<String>>()
   val script: String
+  /** Non-null when the graph reads masks from stdin; write them while ffmpeg runs. */
+  var masks: FfmpegMasks? = null
+    private set
 
-  private val crop = pixels(spec.crop, srcW, srcH)
+  private val crop = pixels(spec.crop)
   private val w = crop.w
   private val h = crop.h
 
+  private data class Layer(val source: String, val shapes: List<TimedOverlay>)
+
   init {
-    val g = StringBuilder()
+    val g = StringBuilder("[0:v]setsar=1[v0];\n")
     var label = "v0"
-    g.append(if (spec.crop == NormRect.Full) "[0:v]null[v0];\n" else "[0:v]crop=${crop.w}:${crop.h}:${crop.x}:${crop.y},setsar=1[v0];\n")
-    spec.overlaysForOutput().forEachIndexed { i, o ->
-      val r = pixels(o.rect, w, h)
-      val on = "enable='between(t,${sec(o.startMs)},${sec(o.endMs)})'"
-      val next = "v${i + 1}"
-      val circle = o.shape == OverlayShape.Circle
-      when (o.style) {
-        OverlayStyle.Highlight, OverlayStyle.Solid -> {
-          val k = addImage(shapeImage(r.w, r.h, circle, o.style), "shape$i")
-          g.append("[$label][$k:v]overlay=${r.x}:${r.y}:$on[$next];\n")
-        }
-        OverlayStyle.Blur -> {
-          val radius = (minOf(r.w, r.h) / 8).coerceAtLeast(1)
-          val chroma = (radius / 2).coerceAtLeast(1)
-          g.append("[$label]split[${label}a][${label}b];\n")
-          g.append("[${label}b]crop=${r.w}:${r.h}:${r.x}:${r.y},boxblur=luma_radius=$radius:luma_power=3:chroma_radius=$chroma:chroma_power=3")
-          if (circle) {
-            val k = addImage(maskImage(r.w, r.h), "mask$i")
-            g.append(",format=yuva420p[b$i];\n[$k:v]format=gray,scale=${r.w}:${r.h}[m$i];\n[b$i][m$i]alphamerge[bm$i];\n")
-            g.append("[${label}a][bm$i]overlay=${r.x}:${r.y}:$on[$next];\n")
-          } else {
-            g.append("[b$i];\n[${label}a][b$i]overlay=${r.x}:${r.y}:$on[$next];\n")
-          }
-        }
+    val layers = layers(spec.overlaysForOutput())
+    if (layers.isNotEmpty()) {
+      // Half-size masks are plenty (they are scaled back smoothly) and four times cheaper to pipe.
+      val mw = (srcW / 2).coerceAtLeast(2)
+      val mh = (srcH / 2).coerceAtLeast(2)
+      masks = FfmpegMasks(layers.map { it.shapes }, mw, mh, fps, spec.durationMs).also { inputs += it.input }
+      g.append("[1:v]split=${layers.size}${layers.indices.joinToString("") { "[s$it]" }};\n")
+      layers.forEachIndexed { i, layer ->
+        g.append("[s$i]crop=$mw:$mh:0:${mh * i},scale=$srcW:$srcH,format=gray[m$i];\n")
+        g.append("[$label]split[p$i][q$i];\n[q$i]${layer.source},format=yuva420p[b$i];\n")
+        g.append("[b$i][m$i]alphamerge[a$i];\n[p$i][a$i]overlay=0:0[v${i + 1}];\n")
+        label = "v${i + 1}"
       }
-      label = next
+    }
+    if (spec.crop != NormRect.Full) {
+      g.append("[$label]crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}[vc];\n")
+      label = "vc"
     }
     if (cues.isNotEmpty()) {
       val (k, stripH) = addTelemetry(cues)
@@ -68,45 +73,37 @@ internal class FfmpegGraph(private val spec: EditSpec, private val work: File, s
     script = g.toString()
   }
 
+  /** Blur layers first (one per block size), then black blocks, then highlight borders on top. */
+  private fun layers(overlays: List<TimedOverlay>): List<Layer> {
+    val frameShort = minOf(srcW, srcH).toFloat()
+    fun cell(o: TimedOverlay): Int {
+      val rects = o.path.map { it.rect }.ifEmpty { listOf(o.rect) }
+      return rects.maxOf { PrivacyBlur.cell(minOf(it.width * srcW, it.height * srcH), frameShort) }.toInt().coerceAtLeast(2)
+    }
+    val blurs =
+      overlays.filter { it.style == OverlayStyle.Blur }.groupBy(::cell).map { (c, shapes) ->
+        val cols = (srcW / c).coerceAtLeast(1)
+        val rows = (srcH / c).coerceAtLeast(1)
+        Layer("format=yuv444p,scale=$cols:$rows:flags=area,$SMOOTH,scale=$srcW:$srcH:flags=bicubic", shapes)
+      }
+    fun flat(style: OverlayStyle, color: String) =
+      overlays.filter { it.style == style }.takeIf { it.isNotEmpty() }?.let {
+        Layer("drawbox=x=0:y=0:w=iw:h=ih:color=$color:t=fill", it)
+      }
+    return blurs + listOfNotNull(flat(OverlayStyle.Solid, "black"), flat(OverlayStyle.Highlight, HIGHLIGHT))
+  }
+
   private data class Px(val x: Int, val y: Int, val w: Int, val h: Int)
 
-  /** [r] in a [fw]x[fh] frame, snapped to even pixels and at least 16 px, kept inside the frame. */
-  private fun pixels(r: NormRect, fw: Int, fh: Int): Px {
+  /** [r] in the source frame, snapped to even pixels and at least 16 px, kept inside the frame. */
+  private fun pixels(r: NormRect): Px {
     fun even(v: Float, max: Int) = ((v * max).toInt() / 2 * 2).coerceIn(0, max)
-    val x = even(r.left, fw).coerceAtMost((fw - MIN_PX).coerceAtLeast(0) / 2 * 2)
-    val y = even(r.top, fh).coerceAtMost((fh - MIN_PX).coerceAtLeast(0) / 2 * 2)
-    val pw = (even(r.right, fw) - x).coerceIn(MIN_PX, fw - x) / 2 * 2
-    val ph = (even(r.bottom, fh) - y).coerceIn(MIN_PX, fh - y) / 2 * 2
+    val x = even(r.left, srcW).coerceAtMost((srcW - MIN_PX).coerceAtLeast(0) / 2 * 2)
+    val y = even(r.top, srcH).coerceAtMost((srcH - MIN_PX).coerceAtLeast(0) / 2 * 2)
+    val pw = (even(r.right, srcW) - x).coerceAtLeast(MIN_PX).coerceAtMost(srcW - x) / 2 * 2
+    val ph = (even(r.bottom, srcH) - y).coerceAtLeast(MIN_PX).coerceAtMost(srcH - y) / 2 * 2
     return Px(x, y, pw, ph)
   }
-
-  private fun addImage(img: BufferedImage, name: String): Int {
-    val f = File(work, "$name.png")
-    ImageIO.write(img, "png", f)
-    inputs += listOf("-i", f.absolutePath)
-    return inputs.size
-  }
-
-  private fun shapeImage(pw: Int, ph: Int, circle: Boolean, style: OverlayStyle): BufferedImage =
-    paint(pw, ph) { g ->
-      if (style == OverlayStyle.Highlight) {
-        val t = (h / 120).coerceAtLeast(4)
-        g.color = HIGHLIGHT
-        g.stroke = BasicStroke(t.toFloat())
-        if (circle) g.drawOval(t / 2, t / 2, pw - t, ph - t) else g.drawRect(t / 2, t / 2, pw - t, ph - t)
-      } else {
-        g.color = Color.BLACK
-        if (circle) g.fillOval(0, 0, pw, ph) else g.fillRect(0, 0, pw, ph)
-      }
-    }
-
-  private fun maskImage(pw: Int, ph: Int): BufferedImage =
-    paint(pw, ph) { g ->
-      g.color = Color.BLACK
-      g.fillRect(0, 0, pw, ph)
-      g.color = Color.WHITE
-      g.fillOval(0, 0, pw, ph)
-    }
 
   /** One PNG per cue plus a blank, timed with a concat list; returns (input index, strip height). */
   private fun addTelemetry(cues: List<SrtCue>): Pair<Int, Int> {
@@ -159,7 +156,12 @@ internal class FfmpegGraph(private val spec: EditSpec, private val work: File, s
 
   companion object {
     private const val MIN_PX = 16
-    private val HIGHLIGHT = Color(255, 214, 10)
+    /**
+     * A 3x3 box over the blocks, about the spread of the Android shader's bell-shaped paint kernel.
+     * Not `gblur`: it paints grids of a few blocks green (seen with ffmpeg 9.1).
+     */
+    private const val SMOOTH = "avgblur=sizeX=1:sizeY=1"
+    private const val HIGHLIGHT = "0xFFD60A"
 
     fun sec(ms: Long): String = String.format(Locale.ROOT, "%.3f", ms / 1000.0)
   }

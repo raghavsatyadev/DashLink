@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import io.github.raghavsatyadev.dashlink.editor.CropAspect
 import io.github.raghavsatyadev.dashlink.editor.EditSpec
 import io.github.raghavsatyadev.dashlink.editor.ExportState
+import io.github.raghavsatyadev.dashlink.editor.FaceFrame
+import io.github.raghavsatyadev.dashlink.editor.FaceTracks
 import io.github.raghavsatyadev.dashlink.editor.NormRect
 import io.github.raghavsatyadev.dashlink.editor.OverlayShape
 import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
@@ -18,6 +20,17 @@ enum class EditTool(val label: String) {
   Crop("Crop"),
   Overlay("Shapes"),
   Export("Export"),
+}
+
+/** Progress of "Hide faces". [fromMs]..[toMs] is the part of the clip that was looked at. */
+sealed interface FaceScan {
+  data object Idle : FaceScan
+
+  data class Running(val progress: Float) : FaceScan
+
+  data class Done(val found: Int, val fromMs: Long, val toMs: Long) : FaceScan
+
+  data class Failed(val message: String) : FaceScan
 }
 
 /** Editor UI state. Times are fractions 0..1 of the original clip; [spec] converts to milliseconds. */
@@ -40,6 +53,9 @@ class ClipEditorState(durationMs: Long) {
   var burnTelemetry by mutableStateOf(false)
   var stripGpsSpeed by mutableStateOf(true)
   var export by mutableStateOf<ExportState>(ExportState.Idle)
+  var faceScan by mutableStateOf<FaceScan>(FaceScan.Idle)
+  /** How newly found faces are hidden; the user picks it. */
+  var faceStyle by mutableStateOf(OverlayStyle.Blur)
 
   val crop: NormRect
     get() = aspect.ratio?.let { NormRect.forAspect(it, sourceAspect, panX, panY) } ?: freeCrop
@@ -74,18 +90,48 @@ class ClipEditorState(durationMs: Long) {
     selected = -1
   }
 
-  /** Moves the selected shape by a 0..1 delta, kept inside the frame. */
-  fun moveSelected(dx: Float, dy: Float) = updateSelected { it.copy(rect = it.rect.movedBy(dx, dy)) }
+  /** Replaces the earlier found faces with [frames] linked into one moving shape per face. */
+  fun showFaces(frames: List<FaceFrame>, fromMs: Long, toMs: Long) {
+    overlays.removeAll { it.face != null }
+    val found = FaceTracks.link(frames, durationMs, faceStyle)
+    overlays.addAll(found)
+    selected = -1
+    faceScan = FaceScan.Done(found.size, fromMs, toMs)
+  }
 
-  /** Resizes the selected shape around its centre; squares and circles stay square in pixels. */
-  fun resizeSelected(width: Float, height: Float) =
+  fun styleFaces(style: OverlayStyle) {
+    faceStyle = style
+    for (i in overlays.indices) if (overlays[i].face != null) overlays[i] = overlays[i].copy(style = style)
+  }
+
+  fun change(index: Int, change: (TimedOverlay) -> TimedOverlay) {
+    if (index in overlays.indices) overlays[index] = change(overlays[index])
+  }
+
+  /**
+   * Moves the selected shape by a 0..1 delta at [atMs], kept inside the frame. A following shape
+   * gets a follow point there. Found faces keep the place the detector gave them.
+   */
+  fun moveSelected(dx: Float, dy: Float, atMs: Long) =
+    updateSelected { o -> if (o.face != null) o else o.placed(atMs, o.rectAt(atMs).movedBy(dx, dy)) }
+
+  /** Resizes the selected shape around its centre at [atMs]; squares and circles stay square in pixels. */
+  fun resizeSelected(width: Float, height: Float, atMs: Long) =
     updateSelected { o ->
       val h = height.coerceIn(0.05f, 1f)
       val w = if (o.shape == OverlayShape.Rectangle) width.coerceIn(0.05f, 1f) else (h / sourceAspect).coerceAtMost(1f)
-      val cx = (o.rect.left + o.rect.right) / 2
-      val cy = (o.rect.top + o.rect.bottom) / 2
-      o.copy(rect = NormRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2).movedBy(0f, 0f))
+      val now = o.rectAt(atMs)
+      val cx = (now.left + now.right) / 2
+      val cy = (now.top + now.bottom) / 2
+      o.placed(atMs, NormRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2).movedBy(0f, 0f))
     }
+
+  /** Records where the selected shape is at [atMs]; the first point makes it a following shape. */
+  fun addFollowPoint(atMs: Long) = updateSelected { it.withPoint(atMs, it.rectAt(atMs)) }
+
+  fun removeFollowPoint(atMs: Long) = updateSelected { it.withoutPoint(atMs) }
+
+  fun stopFollowing(atMs: Long) = updateSelected { it.copy(rect = it.rectAt(atMs), path = emptyList()) }
 
   /** Drags the crop: pans a fixed-aspect crop, or moves the freeform box. */
   fun moveCrop(dx: Float, dy: Float) {

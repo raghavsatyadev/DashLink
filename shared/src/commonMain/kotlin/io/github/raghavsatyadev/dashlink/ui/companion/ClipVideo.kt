@@ -27,7 +27,6 @@ import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.InitialPlayerState
 import dev.nucleusframework.mediaplayer.SubtitleTrack
 import dev.nucleusframework.mediaplayer.VideoPlayerState
-import dev.nucleusframework.mediaplayer.VideoPlayerSurface
 import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
 import io.github.raghavsatyadev.dashlink.offload.localFileUri
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
@@ -56,18 +55,21 @@ fun TelemetrySubtitles(player: VideoPlayerState?, srtPath: String?, enabled: Boo
   }
 }
 
+/** The [player]'s picture for the file at [path]; each platform draws it its own way. */
+@Composable internal expect fun ClipPicture(player: VideoPlayerState, path: String, modifier: Modifier)
+
 /**
- * 16:9 video area: the player surface, or a placeholder with [label]. [overlay] draws on top of both.
+ * 16:9 video area: the picture of [path], or a placeholder with [label]. [overlay] draws on top of both.
  * [capture] also records the player's picture, so the overlay can draw parts of it again (blurred).
  */
 @Composable
-fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = Modifier, capture: GraphicsLayer? = null, overlay: @Composable BoxScope.() -> Unit = {}) {
-  if (player == null) {
+fun ClipSurface(player: VideoPlayerState?, path: String?, label: String, modifier: Modifier = Modifier, capture: GraphicsLayer? = null, overlay: @Composable BoxScope.() -> Unit = {}) {
+  if (player == null || path == null) {
     VideoPlaceholder(label, modifier) { overlay() }
     return
   }
   Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp))) {
-    VideoPlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f).recordInto(capture))
+    ClipPicture(player, path, Modifier.fillMaxWidth().aspectRatio(16f / 9f).recordInto(capture))
     overlay()
     player.error?.let {
       Surface(
