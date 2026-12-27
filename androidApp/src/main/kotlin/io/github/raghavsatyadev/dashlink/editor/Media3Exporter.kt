@@ -5,6 +5,7 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -35,8 +36,9 @@ import kotlinx.coroutines.withContext
 
 /**
  * Android export with Media3 Transformer: [MediaItem.ClippingConfiguration] for the trim, [Crop]
- * (even pixel sizes, so every encoder accepts it), and one [OverlayEffect] for shapes and burned-in
- * telemetry. Reads the original, writes only a new file under `edited/`.
+ * (even pixel sizes, so every encoder accepts it), [RegionBlurEffect] for privacy blurs, and one
+ * [OverlayEffect] for the other shapes and burned-in telemetry. Reads the original, writes only a
+ * new file under `edited/`.
  */
 @OptIn(UnstableApi::class)
 class Media3Exporter(context: Context) : VideoExporter {
@@ -50,16 +52,24 @@ class Media3Exporter(context: Context) : VideoExporter {
     require(source.isFile) { "The original clip is missing" }
     val out = withContext(Dispatchers.IO) { EditedCopies.newOutput(clip) }
     try {
-      val effects = withContext(Dispatchers.IO) { videoEffects(source, spec, EditedCopies.telemetry(clip, spec).takeIf { spec.burnTelemetry }.orEmpty()) }
-      val item =
-        MediaItem.Builder()
-          .setUri(Uri.fromFile(source))
-          .setClippingConfiguration(
-            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(spec.trimStartMs).setEndPositionMs(spec.trimEndMs).build()
-          )
-          .build()
-      val edited = EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).build()
-      withContext(Dispatchers.Main) { run(edited, out, spec.stripGpsSpeed, onProgress) }
+      val cues = withContext(Dispatchers.IO) { EditedCopies.telemetry(clip, spec).takeIf { spec.burnTelemetry }.orEmpty() }
+      suspend fun render(opaqueBlurs: Boolean) {
+        val effects = withContext(Dispatchers.IO) { videoEffects(source, spec, cues, opaqueBlurs) }
+        val edited = EditedMediaItem.Builder(item(source, spec)).setEffects(Effects(emptyList(), effects)).build()
+        withContext(Dispatchers.Main) { run(edited, out, spec.stripGpsSpeed, onProgress) }
+      }
+      try {
+        render(opaqueBlurs = false)
+      } catch (e: ExportException) {
+        if (e.errorCode != ExportException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED || spec.blurs().isEmpty()) throw e
+        // This device cannot run the blur shader: hide the same areas with opaque shapes instead.
+        Log.w(TAG, "Video effects failed, trying again with opaque shapes instead of the blur", e)
+        try {
+          render(opaqueBlurs = true)
+        } catch (again: ExportException) {
+          throw IllegalStateException("This phone can't process this clip, so no copy was saved", again)
+        }
+      }
       withContext(Dispatchers.IO) { EditedCopies.writeTelemetrySidecar(clip, spec, out) }
       return out.absolutePath
     } catch (t: Throwable) {
@@ -68,10 +78,25 @@ class Media3Exporter(context: Context) : VideoExporter {
     }
   }
 
-  private fun videoEffects(source: File, spec: EditSpec, cues: List<SrtCue>): List<Effect> {
+  private fun item(source: File, spec: EditSpec): MediaItem =
+    MediaItem.Builder()
+      .setUri(Uri.fromFile(source))
+      .setClippingConfiguration(
+        MediaItem.ClippingConfiguration.Builder().setStartPositionMs(spec.trimStartMs).setEndPositionMs(spec.trimEndMs).build()
+      )
+      .build()
+
+  /** Blur shapes on the copy's timeline, placed in the whole original frame (they run before the crop). */
+  private fun EditSpec.blurs() = copy(crop = NormRect.Full).overlaysForOutput().filter { it.style == OverlayStyle.Blur }
+
+  private fun videoEffects(source: File, spec: EditSpec, cues: List<SrtCue>, opaqueBlurs: Boolean): List<Effect> {
     val effects = mutableListOf<Effect>()
+    val blurs = spec.blurs()
+    if (blurs.isNotEmpty()) {
+      effects += if (opaqueBlurs) OverlayEffect(listOf(EditOverlay(blurs, emptyList()))) else RegionBlurEffect(blurs)
+    }
     if (spec.crop != NormRect.Full) effects += evenCrop(source, spec.crop)
-    val overlays = spec.overlaysForOutput()
+    val overlays = spec.overlaysForOutput().filter { it.style != OverlayStyle.Blur }
     if (overlays.isNotEmpty() || cues.isNotEmpty()) effects += OverlayEffect(listOf(EditOverlay(overlays, cues)))
     return effects
   }
@@ -151,6 +176,7 @@ class Media3Exporter(context: Context) : VideoExporter {
   }
 
   private companion object {
+    const val TAG = "Media3Exporter"
     const val PROGRESS_MS = 250L
   }
 }

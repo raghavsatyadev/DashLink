@@ -58,6 +58,15 @@ enum class OverlayStyle(val label: String) {
 /** A shape shown between [startMs] and [endMs] of the ORIGINAL clip, placed in original-frame [rect]. */
 data class TimedOverlay(val shape: OverlayShape, val style: OverlayStyle, val rect: NormRect, val startMs: Long, val endMs: Long)
 
+/** How strongly [OverlayStyle.Blur] hides a region: the preview and the Android export agree on it. */
+object PrivacyBlur {
+  /**
+   * Pixels averaged into one blur step. A fifth of the region's short side leaves a face about five
+   * steps wide; the frame-based floor hides small text under a small or flat shape.
+   */
+  fun cell(regionShortSide: Float, frameShortSide: Float): Float = maxOf(regionShortSide / 5f, frameShortSide / 60f)
+}
+
 /** Everything the exporter renders into a new copy. Times are on the original clip's timeline. */
 data class EditSpec(
   val trimStartMs: Long,

@@ -9,24 +9,38 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.dashlink.editor.NormRect
 import io.github.raghavsatyadev.dashlink.editor.OverlayShape
 import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
+import io.github.raghavsatyadev.dashlink.editor.PrivacyBlur
 import io.github.raghavsatyadev.dashlink.editor.TimedOverlay
+import kotlin.math.ceil
 
 /**
  * Draws the crop box and shapes over the video (letterbox-aware) and lets a drag move the crop
  * (Crop tool) or the selected shape (Shapes tool). [positionMs] is the playhead on the original clip.
+ * Blur shapes redraw [videoLayer] (the recorded player picture, same bounds) blurred; without it, or
+ * where blur effects don't run (before Android 12), they are opaque grey so they still read as hidden.
  */
 @Composable
-fun EditorCanvas(state: ClipEditorState, positionMs: Long, modifier: Modifier = Modifier) {
+fun EditorCanvas(state: ClipEditorState, positionMs: Long, videoLayer: GraphicsLayer? = null, modifier: Modifier = Modifier) {
   val accent = MaterialTheme.colorScheme.primary
+  val blurLayers = List(state.overlays.size) { rememberGraphicsLayer() }
   Canvas(
     modifier.fillMaxSize().pointerInput(state) {
       detectDragGestures { change, drag ->
@@ -50,7 +64,9 @@ fun EditorCanvas(state: ClipEditorState, positionMs: Long, modifier: Modifier = 
     }
     state.overlays.forEachIndexed { i, o ->
       val active = positionMs in o.startMs..o.endMs
-      drawOverlay(video.place(o.rect), o, accent, active, selected = i == state.selected)
+      val r = video.place(o.rect)
+      if (o.style == OverlayStyle.Blur && active) drawPrivacyBlur(r, o.shape, video, videoLayer, blurLayers[i])
+      drawOverlay(r, o, accent, active, selected = i == state.selected)
     }
   }
 }
@@ -75,6 +91,25 @@ private fun DrawScope.dimOutside(video: Rect, crop: Rect) {
   drawRect(dim, Offset(crop.right, crop.top), Size(video.right - crop.right, crop.height))
 }
 
+/** Opaque grey first (the player may have no picture to blur yet), then the blurred video over it. */
+private fun DrawScope.drawPrivacyBlur(r: Rect, shape: OverlayShape, video: Rect, source: GraphicsLayer?, blurred: GraphicsLayer) {
+  val outline = Path().apply { if (shape == OverlayShape.Circle) addOval(r) else addRect(r) }
+  drawPath(outline, HiddenGrey)
+  if (source == null || r.isEmpty) return
+  val cell = PrivacyBlur.cell(r.minDimension, video.minDimension)
+  val effect = BlurEffect(cell * SIGMA_TO_RADIUS, cell * SIGMA_TO_RADIUS, TileMode.Clamp)
+  if (!effect.isSupported()) return
+  blurred.renderEffect = effect
+  // Only the region itself is recorded, so nothing around it bleeds in.
+  blurred.record(size = IntSize(ceil(r.width).toInt(), ceil(r.height).toInt())) { translate(-r.left, -r.top) { drawLayer(source) } }
+  clipPath(outline) { translate(r.left, r.top) { drawLayer(blurred) } }
+}
+
+private val HiddenGrey = Color(0xFF606064)
+
+/** Compose turns a blur radius into a Gaussian sigma of about radius / 1.73. */
+private const val SIGMA_TO_RADIUS = 1.73f
+
 private fun DrawScope.drawOverlay(r: Rect, o: TimedOverlay, accent: Color, active: Boolean, selected: Boolean) {
   val alpha = if (active) 1f else 0.35f
   val circle = o.shape == OverlayShape.Circle
@@ -84,9 +119,12 @@ private fun DrawScope.drawOverlay(r: Rect, o: TimedOverlay, accent: Color, activ
       if (circle) drawOval(accent.copy(alpha = alpha), r.topLeft, r.size, style = stroke)
       else drawRect(accent.copy(alpha = alpha), r.topLeft, r.size, style = stroke)
     }
+    // An active blur is already drawn; outside its time only a faint shape shows where it is.
     OverlayStyle.Blur, OverlayStyle.Solid -> {
-      val fill = if (o.style == OverlayStyle.Solid) Color.Black.copy(alpha = alpha) else Color.Gray.copy(alpha = 0.75f * alpha)
-      if (circle) drawOval(fill, r.topLeft, r.size) else drawRect(fill, r.topLeft, r.size)
+      val fill = if (o.style == OverlayStyle.Solid) Color.Black else Color.Gray
+      if (o.style == OverlayStyle.Solid || !active) {
+        if (circle) drawOval(fill.copy(alpha = alpha), r.topLeft, r.size) else drawRect(fill.copy(alpha = alpha), r.topLeft, r.size)
+      }
     }
   }
   if (selected) {

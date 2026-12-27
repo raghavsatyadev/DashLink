@@ -19,6 +19,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.InitialPlayerState
@@ -53,15 +56,18 @@ fun TelemetrySubtitles(player: VideoPlayerState?, srtPath: String?, enabled: Boo
   }
 }
 
-/** 16:9 video area: the player surface, or a placeholder with [label]. [overlay] draws on top of both. */
+/**
+ * 16:9 video area: the player surface, or a placeholder with [label]. [overlay] draws on top of both.
+ * [capture] also records the player's picture, so the overlay can draw parts of it again (blurred).
+ */
 @Composable
-fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = Modifier, overlay: @Composable BoxScope.() -> Unit = {}) {
+fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = Modifier, capture: GraphicsLayer? = null, overlay: @Composable BoxScope.() -> Unit = {}) {
   if (player == null) {
     VideoPlaceholder(label, modifier) { overlay() }
     return
   }
   Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(24.dp))) {
-    VideoPlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+    VideoPlayerSurface(player, Modifier.fillMaxWidth().aspectRatio(16f / 9f).recordInto(capture))
     overlay()
     player.error?.let {
       Surface(
@@ -75,6 +81,14 @@ fun ClipSurface(player: VideoPlayerState?, label: String, modifier: Modifier = M
     }
   }
 }
+
+private fun Modifier.recordInto(layer: GraphicsLayer?): Modifier =
+  if (layer == null) this
+  else
+    drawWithContent {
+      layer.record { this@drawWithContent.drawContent() }
+      drawLayer(layer)
+    }
 
 /** Play/pause, a scrubber (0..1) and the time. Without a player it drives [fallbackPosition]. */
 @Composable

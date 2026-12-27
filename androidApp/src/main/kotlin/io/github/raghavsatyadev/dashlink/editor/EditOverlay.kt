@@ -11,14 +11,30 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.BitmapOverlay
 
 /**
- * One frame-sized bitmap with every shape and telemetry line active at a frame's time. Times are on
- * the trimmed copy: the first presentation time seen is taken as 0, since clipping may or may not
- * rebase timestamps. The bitmap is only redrawn when the active set changes.
+ * Frame times on the trimmed copy, in ms: the first presentation time seen is taken as 0, since
+ * clipping may or may not rebase timestamps. Each effect sees every frame, so each keeps its own.
+ */
+internal class CopyClock {
+  private var baseUs = -1L
+
+  fun ms(presentationTimeUs: Long): Long {
+    if (baseUs < 0) baseUs = presentationTimeUs
+    return (presentationTimeUs - baseUs) / 1000
+  }
+}
+
+internal fun TimedOverlay.activeAt(copyMs: Long) = copyMs in startMs..endMs
+
+/**
+ * One frame-sized bitmap with every highlight, solid mask and telemetry line active at a frame's
+ * time (see [CopyClock]). Blur shapes are [RegionBlurEffect]'s job; one that reaches this class is
+ * the fallback for a device that cannot run that shader, and is painted opaque so it still hides
+ * the area. The bitmap is only redrawn when the active set changes.
  */
 @OptIn(UnstableApi::class)
 internal class EditOverlay(private val overlays: List<TimedOverlay>, private val cues: List<SrtCue>) : BitmapOverlay() {
   private var size = Size(1920, 1080)
-  private var baseUs = -1L
+  private val clock = CopyClock()
   private var key: String? = null
   private var bitmap: Bitmap? = null
 
@@ -28,9 +44,8 @@ internal class EditOverlay(private val overlays: List<TimedOverlay>, private val
   }
 
   override fun getBitmap(presentationTimeUs: Long): Bitmap {
-    if (baseUs < 0) baseUs = presentationTimeUs
-    val t = (presentationTimeUs - baseUs) / 1000
-    val active = overlays.filter { t >= it.startMs && t <= it.endMs }
+    val t = clock.ms(presentationTimeUs)
+    val active = overlays.filter { it.activeAt(t) }
     val cue = cues.firstOrNull { t >= it.startMs && t < it.endMs }
     val k = "${active.hashCode()}|${cue?.startMs}"
     val current = bitmap
@@ -61,7 +76,6 @@ internal class EditOverlay(private val overlays: List<TimedOverlay>, private val
           strokeWidth = (h / 120f).coerceAtLeast(4f)
           color = HIGHLIGHT
         }
-        // No region blur in Media3 effects: an opaque frosted grey hides the area just as well.
         OverlayStyle.Blur -> color = Color.rgb(96, 96, 100)
         OverlayStyle.Solid -> color = Color.BLACK
       }

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.VideoPlayerState
@@ -64,7 +65,8 @@ fun ClipEditorScreen(
     onBack = onBack,
     bottomBar = { ActionBar("Save as new copy", onSaveCopy, primaryEnabled = !busy && unavailableReason == null && state.durationMs > 0) },
   ) {
-    ClipSurface(player, "Original clip (read-only)") { EditorCanvas(state, positionMs) }
+    val video = rememberGraphicsLayer()
+    ClipSurface(player, "Original clip (read-only)", capture = video) { EditorCanvas(state, positionMs, video.takeIf { player != null }) }
     PlayerControls(player, state.trim.start) {
       val maxStart = (state.trim.endInclusive - 0.02f).coerceAtLeast(0f)
       state.trim = it.coerceIn(0f, maxStart)..state.trim.endInclusive
