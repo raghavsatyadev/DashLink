@@ -29,6 +29,8 @@ GitHub Releases (`v0.1.6+`) publish ABI-split APKs alongside `SHA256SUMS.txt` fo
 2. Older 32-bit phones use `armeabi-v7a.apk`; x86 emulators use `x86_64.apk` or `x86.apk`.
 3. Verify the checksum against `SHA256SUMS.txt` if desired, then install on both the spare windshield phone and your daily phone.
 
+Tip: You can keep DashLink updated automatically alongside other GitHub-released apps with [ReleaseDeck](https://github.com/raghavsatyadev/ReleaseDeck).
+
 | Variant | Package ID | Self-update & Wi-Fi APK push | Where used |
 | --- | --- | --- | --- |
 | `Git` | `io.github.raghavsatyadev.dashlink` | Enabled | GitHub Releases sideload builds |
@@ -107,6 +109,13 @@ Requires JDK 21 and Android SDK 37 (`compileSdk = 37`, `minSdk = 29`). On Window
 Modules: `:shared` (Compose Multiplatform UI, link crypto, sync, sample data), `:androidApp` (Dashcam service, Android Auto, Companion), `:desktopApp` (Desktop Companion, system tray, `ffmpeg` exporter), `:baselineprofile`.
 
 </details>
+
+## Related Projects
+
+- [PhoneBackup](https://github.com/raghavsatyadev/PhoneBackup): Back up dashcam recordings from your spare phone to a PC over Wi-Fi with hash checks.
+- [DeskDeck](https://github.com/raghavsatyadev/DeskDeck): Wake and unlock Windows and launch the DashLink desktop viewer from your phone.
+- [ReleaseDeck](https://github.com/raghavsatyadev/ReleaseDeck): Tracks and updates GitHub-released apps on Android and desktop.
+- [AppKit](https://github.com/raghavsatyadev/AppKit): Shared Kotlin and Compose Multiplatform modules used by DashLink.
 
 ## License
 
