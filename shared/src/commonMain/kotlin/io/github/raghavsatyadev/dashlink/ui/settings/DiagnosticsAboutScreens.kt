@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import io.github.raghavsatyadev.appkit.components.AboutSection
+import io.github.raghavsatyadev.appkit.components.EcosystemApps
+import io.github.raghavsatyadev.appkit.components.RelatedAppsSection
 import io.github.raghavsatyadev.appkit.components.privacyPolicyUrl
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
@@ -67,6 +69,14 @@ fun AboutScreen(
       )
     }
     Text("Recordings stay on your devices. No account, no cloud.")
+    RelatedAppsSection(
+      apps =
+        listOfNotNull(
+          EcosystemApps.PhoneBackup,
+          EcosystemApps.DeskDeck,
+          EcosystemApps.ReleaseDeck.takeIf { onCheckForUpdates != null },
+        ),
+    )
   }
 }
 
