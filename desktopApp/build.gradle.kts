@@ -100,3 +100,5 @@ afterEvaluate {
     defaultComposeRulesFile.set(composeRulesWithoutMetadata.map { RegularFile { it.outputs.files.singleFile } })
   }
 }
+
+apply(from = "msi-ui.gradle.kts")
