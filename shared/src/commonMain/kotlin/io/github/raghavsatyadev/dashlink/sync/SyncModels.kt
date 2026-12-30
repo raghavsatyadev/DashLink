@@ -26,6 +26,7 @@ data class SyncConfig(
 
 data class SyncState(
   val running: Boolean = false,
+  val verifying: Boolean = false,
   val uploadedCount: Int = 0,
   val pendingCount: Int = 0,
   val message: String? = null,

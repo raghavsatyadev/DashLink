@@ -104,39 +104,39 @@ class SelfHostedSyncEngine(
     }
 
   override fun saveConfig(
-    provider: SyncProvider,
-    serverUrl: String,
-    username: String,
-    wifiAndChargingOnly: Boolean,
-    apiKeyOrToken: String?,
+    provider: SyncProvider, serverUrl: String, username: String, wifiAndChargingOnly: Boolean, apiKeyOrToken: String?,
   ) {
     val cleanUrl = serverUrl.trim().trimEnd('/')
     val cleanUser = username.trim().replace("\r", "").replace("\n", "")
-    if (provider != SyncProvider.OFF) {
-      val err = SyncTelemetry.validateServerUrl(cleanUrl)
-      if (err != null) {
-        _state.update { it.copy(error = err, message = null) }
-        return
+    val cleanSecret = apiKeyOrToken?.trim()?.replace("\r", "")?.replace("\n", "")?.takeIf { it.isNotEmpty() }
+    if (provider == SyncProvider.OFF) {
+      persistConfig(provider, cleanUrl, cleanUser, wifiAndChargingOnly, cleanSecret, "Sync turned off"); return
+    }
+    SyncTelemetry.validateServerUrl(cleanUrl)?.let { err -> _state.update { it.copy(error = err, message = null) }; return }
+    val effectiveSecret = cleanSecret ?: secrets.get(SECRET_KEY)?.trim().orEmpty()
+    if (_state.value.verifying) return
+    scope.launch {
+      _state.update { it.copy(verifying = true, error = null, message = null) }
+      val verifyError = SyncCredentialVerifier.verify(http, provider, cleanUrl, cleanUser, effectiveSecret)
+      if (verifyError != null) {
+        _state.update { it.copy(verifying = false, error = verifyError, message = null) }; return@launch
       }
+      persistConfig(provider, cleanUrl, cleanUser, wifiAndChargingOnly, cleanSecret, "Sync credentials verified and saved")
     }
-    val prevProvider = _config.value.provider
-    if (
-      prevProvider != SyncProvider.OFF &&
-        provider != prevProvider &&
-        settings.getString(KEY_LEGACY_PROVIDER, "").isBlank()
-    ) {
-      settings.putString(KEY_LEGACY_PROVIDER, prevProvider.name)
+  }
+
+  private fun persistConfig(
+    provider: SyncProvider, cleanUrl: String, cleanUser: String, wifiAndChargingOnly: Boolean, cleanSecret: String?, statusMessage: String,
+  ) {
+    val prev = _config.value.provider
+    if (prev != SyncProvider.OFF && provider != prev && settings.getString(KEY_LEGACY_PROVIDER, "").isBlank()) {
+      settings.putString(KEY_LEGACY_PROVIDER, prev.name)
     }
-    settings.putString(KEY_PROVIDER, provider.name)
-    settings.putString(KEY_URL, cleanUrl)
-    settings.putString(KEY_USER, cleanUser)
-    settings.putBoolean(KEY_WIFI_CHARGING, wifiAndChargingOnly)
-    if (!apiKeyOrToken.isNullOrBlank()) {
-      secrets.put(SECRET_KEY, apiKeyOrToken.trim().replace("\r", "").replace("\n", ""))
-    }
-    val hasCred = !secrets.get(SECRET_KEY).isNullOrBlank()
-    _config.value = SyncConfig(provider, cleanUrl, cleanUser, wifiAndChargingOnly, hasCred)
-    _state.update { it.copy(error = null, message = if (provider == SyncProvider.OFF) "Sync turned off" else "Sync settings saved") }
+    settings.putString(KEY_PROVIDER, provider.name); settings.putString(KEY_URL, cleanUrl)
+    settings.putString(KEY_USER, cleanUser); settings.putBoolean(KEY_WIFI_CHARGING, wifiAndChargingOnly)
+    if (cleanSecret != null) secrets.put(SECRET_KEY, cleanSecret)
+    _config.value = SyncConfig(provider, cleanUrl, cleanUser, wifiAndChargingOnly, !secrets.get(SECRET_KEY).isNullOrBlank())
+    _state.update { it.copy(verifying = false, error = null, message = statusMessage) }
   }
 
   override fun clearCredential() {

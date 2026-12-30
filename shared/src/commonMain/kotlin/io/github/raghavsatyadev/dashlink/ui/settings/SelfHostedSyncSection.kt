@@ -16,6 +16,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +48,9 @@ fun SelfHostedSyncSection(
   var username by remember(config.username) { mutableStateOf(config.username) }
   var wifiOnly by remember(config.wifiAndChargingOnly) { mutableStateOf(config.wifiAndChargingOnly) }
   var secretDraft by remember { mutableStateOf("") }
+  LaunchedEffect(state.message) {
+    if (state.message == "Sync credentials verified and saved") secretDraft = ""
+  }
 
   SectionHeader("Self-Hosted Sync (Immich / WebDAV)")
   Text(
@@ -120,13 +124,12 @@ fun SelfHostedSyncSection(
         Button(
           onClick = {
             onSave(provider, serverUrl, username, wifiOnly, secretDraft.takeIf { it.isNotBlank() })
-            secretDraft = ""
           },
-          enabled = !state.running,
+          enabled = !state.running && !state.verifying,
         ) {
-          Text("Save sync")
+          Text(if (state.verifying) "Verifying…" else "Save sync")
         }
-        OutlinedButton(onClick = onSyncNow, enabled = !state.running && config.provider != SyncProvider.OFF) {
+        OutlinedButton(onClick = onSyncNow, enabled = !state.running && !state.verifying && config.provider != SyncProvider.OFF) {
           Text(if (state.running) "Syncing…" else "Sync now")
         }
       }
