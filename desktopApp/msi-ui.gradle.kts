@@ -94,6 +94,10 @@ abstract class PrepareMsiResourcesTask : DefaultTask() {
           <CustomAction Id="JpDisallowDowngrade" Error="!(loc.DowngradeErrorMessage)" />
           <?endif?>
 
+          <Binary Id="JpCaDll" SourceFile="wixhelper.dll"/>
+
+          <CustomAction Id="JpFindRelatedProducts" BinaryKey="JpCaDll" DllEntry="FindRelatedProductsEx" />
+
           <Directory Id="TARGETDIR" Name="SourceDir"/>
 
           <Feature Id="DefaultFeature" Title="!(loc.MainFeatureTitle)" Level="1">
@@ -148,14 +152,19 @@ abstract class PrepareMsiResourcesTask : DefaultTask() {
             <?endif?>
 
             <?ifndef JpAllowUpgrades ?>
-            <Custom Action="JpDisallowUpgrade" After="FindRelatedProducts">JP_UPGRADABLE_FOUND</Custom>
+            <Custom Action="JpDisallowUpgrade" After="JpFindRelatedProducts">JP_UPGRADABLE_FOUND</Custom>
             <?endif?>
             <?ifndef JpAllowDowngrades ?>
-            <Custom Action="JpDisallowDowngrade" After="FindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
+            <Custom Action="JpDisallowDowngrade" After="JpFindRelatedProducts">JP_DOWNGRADABLE_FOUND</Custom>
             <?endif?>
             <RemoveExistingProducts Before="CostInitialize"/>
+            <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
             <Custom Action="LaunchAppOnFinish" After="InstallFinalize">NOT REMOVE="ALL" AND UILevel &gt; 2</Custom>
           </InstallExecuteSequence>
+
+          <InstallUISequence>
+            <Custom Action="JpFindRelatedProducts" After="FindRelatedProducts"/>
+          </InstallUISequence>
 
         </Product>
       </Wix>
