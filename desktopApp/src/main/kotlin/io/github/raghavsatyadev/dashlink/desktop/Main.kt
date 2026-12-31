@@ -27,14 +27,13 @@ import io.github.raghavsatyadev.appkit.desktop.window.StartupLog
 import io.github.raghavsatyadev.appkit.diagnostics.DesktopDiagnosticsPlatform
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsConfig
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
-import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
 import io.github.raghavsatyadev.dashlink.App
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.desktop.editor.FfmpegExporter
 import io.github.raghavsatyadev.dashlink.desktop.editor.YuNetFaceDetector
 import io.github.raghavsatyadev.dashlink.desktopPrefs
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
-import io.github.raghavsatyadev.dashlink.ui.common.DashPalette
+import io.github.raghavsatyadev.dashlink.ui.common.DashLinkTheme
 import java.io.File
 import kotlin.system.exitProcess
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -96,7 +95,7 @@ fun main() {
           items = tray.menuItems,
           onDismiss = tray::dismissMenu,
           title = name,
-          theme = { content -> ExpressiveAppTheme(mode = theme, palette = DashPalette, content = content) },
+          theme = { content -> DashLinkTheme(mode = theme, content = content) },
         )
       }
 
@@ -126,7 +125,7 @@ fun main() {
           }
         }
         // AppKit's title bar reads the surrounding MaterialTheme, so it needs the app theme too.
-        ExpressiveAppTheme(mode = theme, palette = DashPalette) {
+        DashLinkTheme(mode = theme) {
           AppWindowFrame(title = name, icon = icon, dark = theme.isDark) {
             App(
               platform = AppPlatform.Desktop,

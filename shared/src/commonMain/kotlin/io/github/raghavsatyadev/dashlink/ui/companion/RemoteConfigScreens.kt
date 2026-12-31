@@ -17,12 +17,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +31,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import io.github.raghavsatyadev.appkit.energy.EnergyChip
+import io.github.raghavsatyadev.appkit.energy.EnergyDivider
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.nav.SettingsSection
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.recording.MotionSensitivity
@@ -104,13 +105,13 @@ fun MotionZoneEditorScreen(
     }
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       (0 until GRID * GRID).forEach { i ->
-        FilterChip(selected = i in zones, enabled = editable, onClick = { if (editable) onToggle(i) }, label = { Text("${i + 1}") })
+        EnergyChip(selected = i in zones, enabled = editable, onClick = { if (editable) onToggle(i) }) { Text("${i + 1}") }
       }
     }
     Text("Sensitivity", style = MaterialTheme.typography.titleSmall)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       MotionSensitivity.entries.forEach { s ->
-        FilterChip(selected = s == sensitivity, enabled = editable, onClick = { if (editable) onSensitivity(s) }, label = { Text(s.label) })
+        EnergyChip(selected = s == sensitivity, enabled = editable, onClick = { if (editable) onSensitivity(s) }) { Text(s.label) }
       }
     }
     Text(
@@ -153,24 +154,21 @@ fun RemoteSettingsScreen(
   onBack: () -> Unit,
   editable: Boolean = true,
 ) {
-  val dividerColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
   DashScaffold(title = "Dashcam settings", subtitle = dashcamName, onBack = onBack) {
     LazyRow(
       modifier = Modifier.fillMaxWidth(),
       horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
       items(SettingsSection.entries) { s ->
-        FilterChip(
+        EnergyChip(
           selected = s == section,
           onClick = { onSection(s) },
-          label = { Text(s.label, maxLines = 1, softWrap = false) },
-        )
+        ) { Text(s.label, maxLines = 1, softWrap = false) }
       }
     }
     if (!editable) {
-      Surface(
+      GlassPanel(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
@@ -182,14 +180,15 @@ fun RemoteSettingsScreen(
       }
     }
     if (error != null) {
-      Surface(
+      GlassPanel(
         shape = RoundedCornerShape(14.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
+        hue = EnergyHue.Coral,
+        glow = { 0.40f },
         modifier = Modifier.fillMaxWidth(),
       ) {
         Text(
           error,
-          color = MaterialTheme.colorScheme.onErrorContainer,
+          color = MaterialTheme.colorScheme.error,
           style = MaterialTheme.typography.bodySmall,
           modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
         )
@@ -210,7 +209,7 @@ fun RemoteSettingsScreen(
         rows.forEachIndexed { index, row ->
           RemoteRowItem(row, onEdit = onEdit, enabled = editable)
           if (index < rows.lastIndex) {
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+            EnergyDivider(Modifier.padding(horizontal = 16.dp))
           }
         }
       }
@@ -223,7 +222,7 @@ fun RemoteSettingsScreen(
         icon = DashIcons.Horizon,
         onClick = onAlign,
       )
-      HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+      EnergyDivider(Modifier.padding(horizontal = 16.dp))
       InstrumentNavRow(
         title = "Motion detection zones",
         subtitle = "4×4 parked watch grid and false-alarm filter",
@@ -232,7 +231,7 @@ fun RemoteSettingsScreen(
         iconContainer = instrumentAmber().copy(alpha = 0.14f),
         onClick = onMotionZones,
       )
-      HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+      EnergyDivider(Modifier.padding(horizontal = 16.dp))
       InstrumentNavRow(
         title = "Paired companions",
         subtitle = "Manage phones, PCs, and revoke access",
@@ -311,11 +310,11 @@ fun PairedDevicesScreen(
               )
             }
             if (!peer.owner) {
-              TextButton(onClick = { onRevoke(peer) }) { Text("Remove") }
+              EnergyGhostButton(onClick = { onRevoke(peer) }, danger = true) { Text("Remove") }
             }
           }
           if (index < peers.lastIndex) {
-            HorizontalDivider(color = dividerColor, modifier = Modifier.padding(horizontal = 16.dp))
+            EnergyDivider(Modifier.padding(horizontal = 16.dp))
           }
         }
       }

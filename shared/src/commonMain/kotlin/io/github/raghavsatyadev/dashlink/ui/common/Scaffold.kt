@@ -4,6 +4,7 @@ package io.github.raghavsatyadev.dashlink.ui.common
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -25,20 +26,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MediumFlexibleTopAppBar
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -52,10 +48,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyBadge
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergyScaffold
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
+import io.github.raghavsatyadev.appkit.energy.EnergySectionHeader
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
+import io.github.raghavsatyadev.appkit.energy.LocalAppEnergyHue
+import io.github.raghavsatyadev.appkit.energy.StageLight
+import io.github.raghavsatyadev.appkit.energy.energyTopBarColors
+import io.github.raghavsatyadev.appkit.energy.isDarkEnergy
 
 /**
- * Every DashLink screen: a flexible M3E top bar (with back when [onBack] is set), a scrolling,
- * width-capped column, and an optional pinned [bottomBar] for the primary action.
+ * Every DashLink screen: pure-canvas [EnergyScaffold] + [StageLight], transparent top bar (with
+ * glass back button when [onBack] is set), a scrolling width-capped column, and an optional
+ * pinned [bottomBar] for the primary action.
  */
 @Composable
 fun DashScaffold(
@@ -63,20 +72,35 @@ fun DashScaffold(
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
+  stageHue: EnergyHue? = null,
   actions: @Composable RowScope.() -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-  Scaffold(
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+  val resolvedHue = stageHue ?: LocalAppEnergyHue.current
+  EnergyScaffold(
     modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = {
-      MediumFlexibleTopAppBar(
-        title = { Text(title) },
-        subtitle = subtitle?.let { { Text(it) } },
+      TopAppBar(
+        colors = energyTopBarColors(),
+        title = {
+          Column {
+            Text(title, fontWeight = FontWeight.Bold)
+            if (subtitle != null) {
+              Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        },
         navigationIcon = {
           if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(DashIcons.Back, contentDescription = "Back") }
+            EnergyIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
+              Icon(DashIcons.Back, contentDescription = "Back")
+            }
           }
         },
         actions = actions,
@@ -85,6 +109,7 @@ fun DashScaffold(
     },
     bottomBar = bottomBar,
   ) { padding ->
+    StageLight(hue = { resolvedHue }, gain = { 0.30f })
     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
       Column(
         modifier =
@@ -106,20 +131,35 @@ fun DashLazyScaffold(
   onBack: (() -> Unit)?,
   modifier: Modifier = Modifier,
   subtitle: String? = null,
+  stageHue: EnergyHue? = null,
   actions: @Composable RowScope.() -> Unit = {},
   bottomBar: @Composable () -> Unit = {},
   content: LazyListScope.() -> Unit,
 ) {
-  val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-  Scaffold(
+  val scroll = TopAppBarDefaults.pinnedScrollBehavior()
+  val resolvedHue = stageHue ?: LocalAppEnergyHue.current
+  EnergyScaffold(
     modifier = modifier.nestedScroll(scroll.nestedScrollConnection),
     topBar = {
-      MediumFlexibleTopAppBar(
-        title = { Text(title) },
-        subtitle = subtitle?.let { { Text(it) } },
+      TopAppBar(
+        colors = energyTopBarColors(),
+        title = {
+          Column {
+            Text(title, fontWeight = FontWeight.Bold)
+            if (subtitle != null) {
+              Text(
+                subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
+        },
         navigationIcon = {
           if (onBack != null) {
-            IconButton(onClick = onBack) { Icon(DashIcons.Back, contentDescription = "Back") }
+            EnergyIconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp)) {
+              Icon(DashIcons.Back, contentDescription = "Back")
+            }
           }
         },
         actions = actions,
@@ -128,6 +168,7 @@ fun DashLazyScaffold(
     },
     bottomBar = bottomBar,
   ) { padding ->
+    StageLight(hue = { resolvedHue }, gain = { 0.30f })
     Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
       LazyColumn(
         modifier = Modifier.widthIn(max = 720.dp).fillMaxWidth(),
@@ -148,8 +189,10 @@ fun ActionBar(
   onSecondary: () -> Unit = {},
   primaryEnabled: Boolean = true,
 ) {
-  // Full-width surface; buttons stay over the 720 dp content column and clear the gesture bar.
-  Surface(tonalElevation = 2.dp) {
+  GlassPanel(
+    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
     Row(
       Modifier.fillMaxWidth()
         .wrapContentWidth(Alignment.CenterHorizontally)
@@ -160,26 +203,27 @@ fun ActionBar(
       horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
       verticalAlignment = Alignment.CenterVertically,
     ) {
-      if (secondary != null) OutlinedButton(onClick = onSecondary) { Text(secondary) }
-      Button(onClick = onPrimary, enabled = primaryEnabled) { Text(primary) }
+      if (secondary != null) EnergySecondaryButton(onClick = onSecondary) { Text(secondary) }
+      EnergyButton(onClick = onPrimary, enabled = primaryEnabled) { Text(primary) }
     }
   }
 }
 
-/** "Step 2 of 6" with a wavy progress line, for the dashcam and companion setup flows. */
+/** "Step 2 of 6" with a luminous energy progress line, for the dashcam and companion setup flows. */
 @Composable
 fun StepProgress(step: Int, total: Int) {
+  val hue = LocalAppEnergyHue.current
   Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text(
       "Step $step of $total",
       style = MaterialTheme.typography.labelLarge,
-      color = MaterialTheme.colorScheme.primary,
+      color = if (isDarkEnergy) hue.darkInk else hue.ink,
     )
     DashProgress { step / total.toFloat() }
   }
 }
 
-/** A titled card with an optional leading icon and trailing [content]. */
+/** A titled glass card with an optional leading icon and trailing [content]. */
 @Composable
 fun InfoCard(
   title: String,
@@ -189,61 +233,66 @@ fun InfoCard(
   onClick: (() -> Unit)? = null,
   content: @Composable ColumnScope.() -> Unit = {},
 ) {
-  val inner: @Composable ColumnScope.() -> Unit = {
+  val hue = LocalAppEnergyHue.current
+  val iconTint = if (isDarkEnergy) hue.darkInk else hue.ink
+  val shape = RoundedCornerShape(22.dp)
+  GlassPanel(
+    shape = shape,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+  ) {
     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
       if (icon != null) {
-        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        Icon(icon, contentDescription = null, tint = iconTint)
       }
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(body, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
       }
     }
   }
-  if (onClick != null) {
-    ElevatedCard(onClick = onClick, modifier = modifier.fillMaxWidth(), content = inner)
-  } else {
-    ElevatedCard(modifier = modifier.fillMaxWidth(), content = inner)
-  }
 }
 
 @Composable
 fun SectionHeader(text: String) {
-  Text(
-    text,
-    style = MaterialTheme.typography.titleSmall,
-    color = MaterialTheme.colorScheme.primary,
+  EnergySectionHeader(
+    title = text,
     modifier = Modifier.padding(top = 8.dp),
   )
 }
 
-/** A rounded status pill (recording state, transport, verified). */
+/** A rounded Borealis status badge (recording state, transport, verified). */
 @Composable
-fun StatusPill(text: String, modifier: Modifier = Modifier, dot: Color? = null) {
-  Surface(
+fun StatusPill(text: String, modifier: Modifier = Modifier, dot: Color? = null, hue: EnergyHue? = null) {
+  val resolvedHue =
+    hue
+      ?: when (dot) {
+        RecRed -> EnergyHue.Coral
+        else -> LocalAppEnergyHue.current
+      }
+  EnergyBadge(
+    hue = resolvedHue,
+    shape = CircleShape,
     modifier = modifier,
-    shape = RoundedCornerShape(50),
-    color = MaterialTheme.colorScheme.secondaryContainer,
-    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
   ) {
     Row(
-      Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-      if (dot != null) Box(Modifier.size(8.dp).background(dot, RoundedCornerShape(50)))
+      if (dot != null) Box(Modifier.size(8.dp).background(dot, CircleShape))
       Text(text, style = MaterialTheme.typography.labelLarge)
     }
   }
 }
 
-/** Says which later phase fills in a shell, so a placeholder never looks like a bug. */
+/** Quiet neutral glass note. */
 @Composable
 fun PhaseNote(text: String) {
-  Surface(
+  GlassPanel(
     shape = RoundedCornerShape(16.dp),
-    color = MaterialTheme.colorScheme.surfaceContainerHigh,
     modifier = Modifier.fillMaxWidth(),
   ) {
     Text(
@@ -305,12 +354,16 @@ fun SasCode(sas: String, spoken: Boolean) {
     horizontalAlignment = Alignment.CenterHorizontally,
     verticalArrangement = Arrangement.spacedBy(8.dp),
   ) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+    GlassPanel(
+      shape = RoundedCornerShape(28.dp),
+      hue = EnergyHue.Coral,
+      glow = { 0.55f },
+    ) {
       Text(
         sas,
-        style = MaterialTheme.typography.displayMedium,
+        style = MaterialTheme.typography.displayMedium.tnum(),
         fontWeight = FontWeight.Bold,
-        color = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = if (isDarkEnergy) EnergyHue.Coral.darkInk else EnergyHue.Coral.ink,
         modifier = Modifier.padding(horizontal = 32.dp, vertical = 16.dp),
       )
     }

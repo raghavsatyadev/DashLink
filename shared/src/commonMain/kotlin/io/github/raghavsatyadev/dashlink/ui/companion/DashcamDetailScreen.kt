@@ -1,9 +1,7 @@
 package io.github.raghavsatyadev.dashlink.ui.companion
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,33 +9,24 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergySegmentedRow
 import io.github.raghavsatyadev.appkit.nav3.sharedContainer
 import io.github.raghavsatyadev.dashlink.nav.DetailTab
 import io.github.raghavsatyadev.dashlink.nav.SettingsSection
@@ -74,7 +63,7 @@ fun DashcamDetailScreen(
     subtitle = dashcam.model,
     onBack = actions.onBack,
     actions = {
-      IconButton(onClick = { actions.onSettings(SettingsSection.Recording) }) {
+      EnergyIconButton(onClick = { actions.onSettings(SettingsSection.Recording) }, modifier = Modifier.padding(end = 8.dp)) {
         Icon(DashIcons.Settings, contentDescription = "Dashcam settings")
       }
     },
@@ -152,82 +141,23 @@ data class StorageSummary(
   val keepLocked: Boolean = true,
 )
 
-/** Crisp 3-tab automotive segmented pill bar — single-line labels that never wrap mid-word. */
+/** Crisp 3-tab Borealis segmented pill bar. */
 @Composable
 private fun DetailTabBar(
   selected: DetailTab,
   eventCount: Int,
   onSelect: (DetailTab) -> Unit,
 ) {
-  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val trackColor =
-    if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh
-
-  Surface(
+  val tabs = DetailTab.entries
+  EnergySegmentedRow(
+    options =
+      tabs.map { t ->
+        if (t == DetailTab.Events && eventCount > 0) "${t.label} ($eventCount)" else t.label
+      },
+    selectedIndex = tabs.indexOf(selected).coerceAtLeast(0),
+    onSelect = { onSelect(tabs[it]) },
     modifier = Modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
-    color = trackColor,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-  ) {
-    Row(
-      modifier =
-        Modifier.fillMaxWidth()
-          .horizontalScroll(rememberScrollState())
-          .selectableGroup()
-          .padding(4.dp),
-      horizontalArrangement = Arrangement.spacedBy(4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      DetailTab.entries.forEach { t ->
-        val isSelected = t == selected
-        Surface(
-          modifier =
-            Modifier.widthIn(min = 96.dp)
-              .heightIn(min = 48.dp)
-              .clip(RoundedCornerShape(12.dp))
-              .selectable(selected = isSelected, onClick = { onSelect(t) }, role = Role.Tab),
-          shape = RoundedCornerShape(12.dp),
-          color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
-          contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-        ) {
-          Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Text(
-              t.label,
-              style = MaterialTheme.typography.labelLarge,
-              fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-              maxLines = 1,
-              softWrap = false,
-            )
-            if (t == DetailTab.Events && eventCount > 0) {
-              Surface(
-                shape = CircleShape,
-                color =
-                  if (isSelected) {
-                    MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f)
-                  } else {
-                    RecRed.copy(alpha = 0.16f)
-                  },
-              ) {
-                Text(
-                  "$eventCount",
-                  style = MaterialTheme.typography.labelSmall.tnum(),
-                  fontWeight = FontWeight.Bold,
-                  color = if (isSelected) MaterialTheme.colorScheme.onPrimary else recRedText(),
-                  maxLines = 1,
-                  softWrap = false,
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-                )
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+  )
 }
 
 @Composable

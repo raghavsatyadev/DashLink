@@ -1,16 +1,21 @@
 package io.github.raghavsatyadev.dashlink.ui.dashcam
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyDivider
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.recording.DashcamState
 import io.github.raghavsatyadev.dashlink.recording.RecordingStatus
 import io.github.raghavsatyadev.dashlink.recording.StorageStats
@@ -71,37 +76,46 @@ fun DashStatusOverlayScreen(
     if (st.eventsOverCap) InfoCard("Events are over their share", "Offload or unlock events from the Companion.")
     if (st.lowSpace) InfoCard("Storage is full", "Nothing left to replace. Offload events to keep recording.")
     SectionHeader("Recording")
-    ListItem(
-      headlineContent = { Text(status.encoderName.ifBlank { "Encoder not running" }) },
-      supportingContent = {
-        Text(
-          "Camera ${status.cameraId.ifBlank { "—" }} · ${status.segmentsWritten} clips this run" +
-            if (status.recoveredSegments > 0) " · ${status.recoveredSegments} recovered after a power cut" else ""
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      Column {
+        EnergyRow(
+          title = status.encoderName.ifBlank { "Encoder not running" },
+          subtitle =
+            "Camera ${status.cameraId.ifBlank { "—" }} · ${status.segmentsWritten} clips this run" +
+              if (status.recoveredSegments > 0) " · ${status.recoveredSegments} recovered after a power cut" else "",
         )
-      },
-    )
-    ListItem(
-      headlineContent = { Text("Mute microphone") },
-      supportingContent = { Text("Clips keep an audio track with silence") },
-      trailingContent = { Switch(checked = status.micMuted, onCheckedChange = onMicMuted) },
-    )
+        EnergyDivider(Modifier.padding(horizontal = 16.dp))
+        EnergyRow(
+          title = "Mute microphone",
+          subtitle = "Clips keep an audio track with silence",
+          trailing = { EnergySwitch(checked = status.micMuted, onCheckedChange = onMicMuted) },
+          onClick = { onMicMuted(!status.micMuted) },
+        )
+      }
+    }
     SectionHeader("This phone")
-    ListItem(
-      headlineContent = { Text("Settings") },
-      supportingContent = { Text("Role, theme, diagnostics") },
-      modifier = Modifier.clickable(onClick = onSettings),
-    )
-    if (showLauncherExit) {
-      ListItem(
-        headlineContent = { Text("Open phone home screen") },
-        supportingContent = { Text("Switch to your normal launcher now") },
-        modifier = Modifier.clickable(onClick = onOpenDefaultLauncher),
-      )
-      ListItem(
-        headlineContent = { Text("Change default home app") },
-        supportingContent = { Text("Open Android's home app picker") },
-        modifier = Modifier.clickable(onClick = onOpenHomeSettings),
-      )
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      Column {
+        EnergyRow(
+          title = "Settings",
+          subtitle = "Role, theme, diagnostics",
+          onClick = onSettings,
+        )
+        if (showLauncherExit) {
+          EnergyDivider(Modifier.padding(horizontal = 16.dp))
+          EnergyRow(
+            title = "Open phone home screen",
+            subtitle = "Switch to your normal launcher now",
+            onClick = onOpenDefaultLauncher,
+          )
+          EnergyDivider(Modifier.padding(horizontal = 16.dp))
+          EnergyRow(
+            title = "Change default home app",
+            subtitle = "Open Android's home app picker",
+            onClick = onOpenHomeSettings,
+          )
+        }
+      }
     }
   }
 }

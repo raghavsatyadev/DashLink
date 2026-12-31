@@ -5,9 +5,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +16,9 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.VideoPlayerState
+import io.github.raghavsatyadev.appkit.energy.EnergyChip
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.editor.CropAspect
 import io.github.raghavsatyadev.dashlink.editor.ExportState
 import io.github.raghavsatyadev.dashlink.editor.FaceFrame
@@ -76,7 +78,7 @@ fun ClipEditorScreen(
       state.trim = it.coerceIn(0f, maxStart)..state.trim.endInclusive
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-      EditTool.entries.forEach { FilterChip(selected = state.tool == it, onClick = { state.tool = it }, label = { Text(it.label) }) }
+      EditTool.entries.forEach { EnergyChip(selected = state.tool == it, onClick = { state.tool = it }) { Text(it.label) } }
     }
     unavailableReason?.let { UnavailableBanner(it) }
     when (state.tool) {
@@ -91,13 +93,13 @@ fun ClipEditorScreen(
 /** Why "Save as new copy" is disabled. */
 @Composable
 private fun UnavailableBanner(reason: String) {
-  Surface(
+  GlassPanel(
     modifier = Modifier.fillMaxWidth(),
-    shape = MaterialTheme.shapes.medium,
-    color = MaterialTheme.colorScheme.errorContainer,
-    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    shape = RoundedCornerShape(16.dp),
+    hue = EnergyHue.Coral,
+    glow = { 0.40f },
   ) {
-    Text(reason, Modifier.padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+    Text(reason, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
   }
 }
 

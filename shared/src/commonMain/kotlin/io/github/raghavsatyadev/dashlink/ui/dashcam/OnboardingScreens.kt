@@ -1,22 +1,25 @@
 package io.github.raghavsatyadev.dashlink.ui.dashcam
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyCheckbox
+import io.github.raghavsatyadev.appkit.energy.EnergyDivider
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.recording.DashPermission
 import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
@@ -36,7 +39,9 @@ fun DashWelcomeScreen(onNext: () -> Unit, onBack: (() -> Unit)?, onSettings: (()
     onBack = onBack,
     actions = {
       if (onSettings != null) {
-        IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
+        EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
+          Icon(DashIcons.Settings, contentDescription = "Settings")
+        }
       }
     },
     bottomBar = { ActionBar("Start setup", onNext) },
@@ -91,13 +96,18 @@ fun DashPermissionsScreen(rows: List<PermissionRow>, onGrant: () -> Unit, onNext
     },
   ) {
     StepProgress(1, DASH_SETUP_STEPS)
-    rows.forEach { row ->
-      ListItem(
-        modifier = Modifier.clickable(enabled = !row.granted, onClick = onGrant),
-        headlineContent = { Text(if (row.required) "${row.title} (required)" else row.title) },
-        supportingContent = { Text(row.why) },
-        trailingContent = { Checkbox(checked = row.granted, onCheckedChange = null) },
-      )
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      Column {
+        rows.forEachIndexed { idx, row ->
+          EnergyRow(
+            title = if (row.required) "${row.title} (required)" else row.title,
+            subtitle = row.why,
+            trailing = { EnergyCheckbox(checked = row.granted, onCheckedChange = null) },
+            onClick = if (!row.granted) onGrant else null,
+          )
+          if (idx < rows.lastIndex) EnergyDivider(Modifier.padding(horizontal = 16.dp))
+        }
+      }
     }
     if (requiredMissing) {
       InfoCard("Camera is needed to record", "Tap Grant all. If Android stops asking, allow it in app settings.")
@@ -135,13 +145,12 @@ fun DashHomeModeScreen(
       "Start with the car",
       "Make DashLink this phone's home screen. After any reboot or power cut it opens straight into recording.",
     )
-    Row(
-      Modifier.fillMaxWidth().padding(vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-      Text("Use as home screen", style = MaterialTheme.typography.titleMedium)
-      Switch(checked = enabled, onCheckedChange = onToggle)
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      EnergyRow(
+        title = "Use as home screen",
+        trailing = { EnergySwitch(checked = enabled, onCheckedChange = onToggle) },
+        onClick = { onToggle(!enabled) },
+      )
     }
     Text(
       "Recommended for a phone that only lives in the car. Turning it on opens the system picker; " +

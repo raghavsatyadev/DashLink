@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.raghavsatyadev.appkit.energy.EnergyBadge
+import io.github.raghavsatyadev.appkit.energy.EnergyDivider
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.OnEnergy
+import io.github.raghavsatyadev.appkit.energy.fill
+import io.github.raghavsatyadev.appkit.energy.isDarkEnergy
 import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.DashcamLinkState
@@ -178,19 +183,18 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
             overflow = TextOverflow.Ellipsis,
           )
         }
-        Surface(
-          shape = CircleShape,
-          color = MaterialTheme.colorScheme.primary,
-          contentColor = MaterialTheme.colorScheme.onPrimary,
+        Box(
+          modifier = Modifier.clip(CircleShape).background(Brush.linearGradient(EnergyHue.Coral.fill())),
         ) {
           Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
-            Icon(DashIcons.Play, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(DashIcons.Play, contentDescription = null, tint = OnEnergy, modifier = Modifier.size(16.dp))
             Text(
               "Watch live",
+              color = OnEnergy,
               style = MaterialTheme.typography.labelLarge,
               fontWeight = FontWeight.SemiBold,
               maxLines = 1,
@@ -302,7 +306,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
     val largeText = LocalDensity.current.fontScale > 1.3f
     if (largeText) {
       storageCell(Modifier.fillMaxWidth())
-      HorizontalDivider(color = dividerColor)
+      EnergyDivider()
     }
     Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
       if (!largeText) {
@@ -313,7 +317,7 @@ private fun TelemetryDeckCard(dashcam: Dashcam, storage: StorageSummary) {
       Box(Modifier.width(1.dp).fillMaxHeight().background(dividerColor))
       batteryCell(Modifier.weight(0.95f))
     }
-    HorizontalDivider(color = dividerColor)
+    EnergyDivider()
     Column(
       modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
       verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -391,21 +395,18 @@ private fun TelemetryCell(
 
 @Composable
 private fun OffloadActionCard(storage: StorageSummary, onOffload: () -> Unit) {
-  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val container = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.30f else 0.48f)
-  val border = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.42f else 0.30f)
-
-  InstrumentCard(onClick = onOffload, containerColor = container, borderColor = border) {
+  val accentInk = if (isDarkEnergy) EnergyHue.Coral.darkInk else EnergyHue.Coral.ink
+  InstrumentCard(onClick = onOffload, hue = EnergyHue.Coral, glow = { 0.45f }) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(16.dp),
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
       Box(
-        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(MaterialTheme.colorScheme.primary),
+        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Brush.linearGradient(EnergyHue.Coral.fill())),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(DashIcons.Download, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(22.dp))
+        Icon(DashIcons.Download, contentDescription = null, tint = OnEnergy, modifier = Modifier.size(22.dp))
       }
       Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text("Download all & clear", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -415,10 +416,10 @@ private fun OffloadActionCard(storage: StorageSummary, onOffload: () -> Unit) {
         }
       }
       Box(
-        modifier = Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)),
+        modifier = Modifier.size(32.dp).clip(CircleShape).background(EnergyHue.Coral.core.copy(alpha = 0.16f)),
         contentAlignment = Alignment.Center,
       ) {
-        Icon(DashIcons.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+        Icon(DashIcons.ChevronRight, contentDescription = null, tint = accentInk, modifier = Modifier.size(20.dp))
       }
     }
   }
@@ -452,17 +453,12 @@ private fun HealthSummaryCard(dashcam: Dashcam, onOpenSettings: () -> Unit) {
         Text("Dashcam health", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         Text(summary, style = MaterialTheme.typography.bodySmall.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
       }
-      Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-      ) {
+      EnergyBadge(hue = EnergyHue.Coral, shape = CircleShape) {
         Row(
-          modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
           verticalAlignment = Alignment.CenterVertically,
           horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-          Icon(DashIcons.Tune, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(15.dp))
+          Icon(DashIcons.Tune, contentDescription = null, modifier = Modifier.size(15.dp))
           Text("Settings", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
         }
       }

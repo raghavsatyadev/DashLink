@@ -1,21 +1,24 @@
 package io.github.raghavsatyadev.dashlink.ui.settings
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyDivider
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.EnergySegmentedRow
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.EnergyThemeSwitchRow
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
-import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeSwitchRow
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.sync.SyncConfig
@@ -67,71 +70,70 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
   DashScaffold(title = "Settings", onBack = actions.onBack) {
     if (state.platform.canBeDashcam) {
       SectionHeader("This phone is a")
-      SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        AppRole.entries.forEachIndexed { i, r ->
-          SegmentedButton(
-            selected = state.role == r,
-            onClick = { actions.onRole(r) },
-            shape = SegmentedButtonDefaults.itemShape(i, AppRole.entries.size),
-          ) {
-            Text(r.label)
-          }
-        }
-      }
+      val roles = AppRole.entries
+      EnergySegmentedRow(
+        options = roles.map { it.label },
+        selectedIndex = roles.indexOf(state.role).coerceAtLeast(0),
+        onSelect = { actions.onRole(roles[it]) },
+        modifier = Modifier.fillMaxWidth(),
+      )
       Text(
         "Switching restarts setup for the new role. Recordings already on this phone stay put.",
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )
       SectionHeader("Android Auto")
-      ListItem(
-        headlineContent = { Text("Show live preview while driving on Android Auto") },
-        supportingContent = { Text("Turn off to show a dark status-only HUD while moving") },
-        trailingContent = {
-          Switch(checked = state.aaPreviewWhileDriving, onCheckedChange = actions.onAaPreviewWhileDriving)
-        },
-      )
+      GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        EnergyRow(
+          title = "Show live preview while driving on Android Auto",
+          subtitle = "Turn off to show a dark status-only HUD while moving",
+          trailing = {
+            EnergySwitch(checked = state.aaPreviewWhileDriving, onCheckedChange = actions.onAaPreviewWhileDriving)
+          },
+          onClick = { actions.onAaPreviewWhileDriving(!state.aaPreviewWhileDriving) },
+        )
+      }
     }
     if (state.platform.canBeDashcam &&
       (state.role == AppRole.Dashcam || state.homeLauncherEnabled || state.isDefaultHome)
     ) {
       SectionHeader("Home launcher")
-      ListItem(
-        headlineContent = { Text("Use DashLink as home screen") },
-        supportingContent = {
-          Text(
-            when {
-              state.isDefaultHome -> "Currently active as default home app"
-              state.homeLauncherEnabled -> "Enabled — pick DashLink in Android's default home list"
-              else -> "Opens DashLink automatically after a restart"
-            }
+      GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        Column {
+          EnergyRow(
+            title = "Use DashLink as home screen",
+            subtitle =
+              when {
+                state.isDefaultHome -> "Currently active as default home app"
+                state.homeLauncherEnabled -> "Enabled — pick DashLink in Android's default home list"
+                else -> "Opens DashLink automatically after a restart"
+              },
+            trailing = {
+              EnergySwitch(checked = state.homeLauncherEnabled, onCheckedChange = null)
+            },
+            modifier =
+              Modifier.toggleable(
+                value = state.homeLauncherEnabled,
+                role = Role.Switch,
+                onValueChange = actions.onToggleHomeLauncher,
+              ),
           )
-        },
-        trailingContent = {
-          Switch(checked = state.homeLauncherEnabled, onCheckedChange = null)
-        },
-        modifier =
-          Modifier.toggleable(
-            value = state.homeLauncherEnabled,
-            role = Role.Switch,
-            onValueChange = actions.onToggleHomeLauncher,
-          ),
-      )
-      ListItem(
-        headlineContent = { Text("Open phone home screen") },
-        supportingContent = {
-          Text(
-            if (state.isDefaultHome) "Exit Dashcam home mode and return to your normal launcher"
-            else "Go to your phone's home screen"
+          EnergyDivider(Modifier.padding(horizontal = 16.dp))
+          EnergyRow(
+            title = "Open phone home screen",
+            subtitle =
+              if (state.isDefaultHome) "Exit Dashcam home mode and return to your normal launcher"
+              else "Go to your phone's home screen",
+            onClick = actions.onOpenDefaultLauncher,
           )
-        },
-        modifier = Modifier.clickable(onClick = actions.onOpenDefaultLauncher),
-      )
-      ListItem(
-        headlineContent = { Text("Change default home app") },
-        supportingContent = { Text("Open Android's default home app picker") },
-        modifier = Modifier.clickable(onClick = actions.onOpenHomeSettings),
-      )
+          EnergyDivider(Modifier.padding(horizontal = 16.dp))
+          EnergyRow(
+            title = "Change default home app",
+            subtitle = "Open Android's default home app picker",
+            onClick = actions.onOpenHomeSettings,
+          )
+        }
+      }
     }
     if (isClientMode) {
       SelfHostedSyncSection(
@@ -145,46 +147,62 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
         val targetName = state.apkPushTargetName ?: "Dashcam"
         val pushEnabled = !state.apkPushState.busy && state.apkPushTargetOnline
         SectionHeader("Dashcam updates")
-        ListItem(
-          headlineContent = { Text("Send update to $targetName") },
-          supportingContent = {
-            Text(
+        GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+          EnergyRow(
+            title = "Send update to $targetName",
+            subtitle =
               state.apkPushState.message
                 ?: if (state.apkPushTargetOnline) {
                   "Send a signed DashLink APK over Wi-Fi for silent installation on $targetName"
                 } else {
                   "Connect to $targetName to send an update"
-                }
-            )
-          },
-          modifier = Modifier.clickable(enabled = pushEnabled, onClick = actions.onPushApkUpdate),
-        )
+                },
+            onClick = if (pushEnabled) actions.onPushApkUpdate else null,
+          )
+        }
       }
     }
     SectionHeader("Look")
-    ExpressiveThemeSwitchRow(mode = state.theme, onModeChange = actions.onTheme)
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      EnergyThemeSwitchRow(
+        mode = state.theme,
+        onModeChange = actions.onTheme,
+        title = "Theme",
+        lightLabel = "Light",
+        darkLabel = "Dark",
+      )
+    }
     SectionHeader("Try it")
-    ListItem(
-      headlineContent = { Text("Sample mode") },
-      supportingContent = { Text("Fake dashcams and clips, so you can look around without a second phone") },
-      trailingContent = { Switch(checked = state.sampleMode, onCheckedChange = actions.onSampleMode) },
-    )
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      EnergyRow(
+        title = "Sample mode",
+        subtitle = "Fake dashcams and clips, so you can look around without a second phone",
+        trailing = { EnergySwitch(checked = state.sampleMode, onCheckedChange = actions.onSampleMode) },
+        onClick = { actions.onSampleMode(!state.sampleMode) },
+      )
+    }
     SectionHeader("Support & Diagnostics")
-    ListItem(
-      headlineContent = { Text("Re-run Setup Guide") },
-      supportingContent = { Text("Switch role, review permissions, or re-pair your dashcam") },
-      modifier = Modifier.clickable(onClick = actions.onReplayOnboarding),
-    )
-    ListItem(
-      headlineContent = { Text("Diagnostics & Logs") },
-      supportingContent = { Text("Local crash logs, consent prompt, and bug reports") },
-      modifier = Modifier.clickable(onClick = actions.onDiagnostics),
-    )
-    ListItem(
-      headlineContent = { Text("About") },
-      supportingContent = { Text("Version, privacy policy, updates") },
-      modifier = Modifier.clickable(onClick = actions.onAbout),
-    )
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      Column {
+        EnergyRow(
+          title = "Re-run Setup Guide",
+          subtitle = "Switch role, review permissions, or re-pair your dashcam",
+          onClick = actions.onReplayOnboarding,
+        )
+        EnergyDivider(Modifier.padding(horizontal = 16.dp))
+        EnergyRow(
+          title = "Diagnostics & Logs",
+          subtitle = "Local crash logs, consent prompt, and bug reports",
+          onClick = actions.onDiagnostics,
+        )
+        EnergyDivider(Modifier.padding(horizontal = 16.dp))
+        EnergyRow(
+          title = "About",
+          subtitle = "Version, privacy policy, updates",
+          onClick = actions.onAbout,
+        )
+      }
+    }
   }
 }
 

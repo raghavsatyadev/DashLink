@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -22,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
@@ -81,11 +80,10 @@ private fun ParkControlText(parked: Boolean, stateLabel: String, note: String?, 
 
 @Composable
 private fun ParkControlButton(parked: Boolean, busy: Boolean, onPark: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-  FilledTonalButton(
+  EnergySecondaryButton(
     onClick = { onPark(!parked) },
     enabled = !busy,
     modifier = modifier.heightIn(min = 48.dp),
-    contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
   ) {
     Icon(
       if (parked) DashIcons.Videocam else DashIcons.Pause,

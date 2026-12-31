@@ -1,6 +1,5 @@
 package io.github.raghavsatyadev.dashlink.ui.common
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,16 +7,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,6 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyBar
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergySectionHeader
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
+import io.github.raghavsatyadev.appkit.energy.LocalAppEnergyHue
+import io.github.raghavsatyadev.appkit.energy.isDarkEnergy
 import kotlin.math.roundToInt
 
 /** Formats gigabytes with up to one decimal place (drops trailing `.0`). */
@@ -41,38 +44,30 @@ fun formatGb(gb: Float): String {
 }
 
 /**
- * Crisp hairline-bordered automotive instrument surface. Replaces generic uniform elevated cards
- * with high-contrast carbon-slate (dark) or precision aluminum-white (light) panels.
+ * Quiet Borealis smoked/frost glass instrument surface with optional specular rim glow.
  */
 @Composable
 fun InstrumentCard(
   modifier: Modifier = Modifier,
   onClick: (() -> Unit)? = null,
-  shape: Shape = RoundedCornerShape(20.dp),
-  containerColor: Color = instrumentSurfaceColor(),
-  borderColor: Color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+  shape: CornerBasedShape = RoundedCornerShape(22.dp),
+  containerColor: Color = Color.Unspecified,
+  borderColor: Color = Color.Unspecified,
+  hue: EnergyHue? = null,
+  glow: () -> Float = { if (hue != null) 0.45f else 0f },
   content: @Composable ColumnScope.() -> Unit,
 ) {
-  val border = BorderStroke(1.dp, borderColor)
-  if (onClick != null) {
-    Surface(
-      onClick = onClick,
-      modifier = modifier.fillMaxWidth(),
-      shape = shape,
-      color = containerColor,
-      border = border,
-    ) {
-      Column(content = content)
-    }
-  } else {
-    Surface(
-      modifier = modifier.fillMaxWidth(),
-      shape = shape,
-      color = containerColor,
-      border = border,
-    ) {
-      Column(content = content)
-    }
+  GlassPanel(
+    shape = shape,
+    color = containerColor,
+    hue = hue,
+    glow = glow,
+    modifier =
+      modifier
+        .fillMaxWidth()
+        .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier),
+  ) {
+    Column(content = content)
   }
 }
 
@@ -84,7 +79,7 @@ fun instrumentSurfaceColor(): Color =
     MaterialTheme.colorScheme.surfaceContainerLowest
   }
 
-/** Sleek automotive storage gauge bar; shifts to amber above 80% and signal red above 92%. */
+/** Luminous automotive storage gauge bar; shifts to amber above 80% and coral above 92%. */
 @Composable
 fun SegmentedStorageBar(
   fraction: Float,
@@ -92,22 +87,17 @@ fun SegmentedStorageBar(
   height: Dp = 6.dp,
 ) {
   val clamped = fraction.coerceIn(0f, 1f)
-  val fillColor =
+  val barHue =
     when {
-      clamped >= 0.92f -> RecRed
-      clamped >= 0.80f -> instrumentAmber()
-      else -> MaterialTheme.colorScheme.primary
+      clamped >= 0.92f -> EnergyHue.Coral
+      clamped >= 0.80f -> EnergyHue.Gold
+      else -> LocalAppEnergyHue.current
     }
-  val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
-  Box(
-    modifier = modifier.fillMaxWidth().height(height).clip(CircleShape).background(trackColor),
-  ) {
-    if (clamped > 0f) {
-      Box(
-        modifier = Modifier.fillMaxWidth(clamped).fillMaxHeight().clip(CircleShape).background(fillColor),
-      )
-    }
-  }
+  EnergyBar(
+    progress = { clamped },
+    hue = barHue,
+    modifier = modifier.fillMaxWidth().height(height),
+  )
 }
 
 /** Tinted icon badge + title/subtitle + chevron row, for grouped navigation cards. */
@@ -118,8 +108,8 @@ fun InstrumentNavRow(
   icon: ImageVector,
   onClick: () -> Unit,
   modifier: Modifier = Modifier,
-  iconTint: Color = MaterialTheme.colorScheme.primary,
-  iconContainer: Color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+  iconTint: Color = if (isDarkEnergy) LocalAppEnergyHue.current.darkInk else LocalAppEnergyHue.current.ink,
+  iconContainer: Color = LocalAppEnergyHue.current.core.copy(alpha = if (isDarkEnergy) 0.16f else 0.12f),
   trailingText: String? = null,
 ) {
   Row(
@@ -153,7 +143,7 @@ fun InstrumentNavRow(
       Text(
         trailingText,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary,
+        color = if (isDarkEnergy) LocalAppEnergyHue.current.darkInk else LocalAppEnergyHue.current.ink,
         maxLines = 1,
         softWrap = false,
       )
@@ -167,16 +157,11 @@ fun InstrumentNavRow(
   }
 }
 
-/** Uppercase micro-label for automotive instrument headers ("STORAGE", "THERMAL", "CAMERA & ACCESS"). */
+/** Borealis section header for automotive instrument groups ("Storage & tools", "Thermal", etc.). */
 @Composable
 fun InstrumentSectionLabel(text: String, modifier: Modifier = Modifier) {
-  Text(
-    text = text.uppercase(),
-    style = MaterialTheme.typography.labelMedium.tnum(),
-    fontWeight = FontWeight.SemiBold,
-    color = MaterialTheme.colorScheme.onSurfaceVariant,
-    maxLines = 1,
-    softWrap = false,
+  EnergySectionHeader(
+    title = text,
     modifier = modifier.padding(top = 6.dp, start = 4.dp),
   )
 }

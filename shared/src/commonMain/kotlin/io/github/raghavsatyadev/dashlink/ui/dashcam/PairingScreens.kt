@@ -1,20 +1,12 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package io.github.raghavsatyadev.dashlink.ui.dashcam
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -25,6 +17,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergyOpenRing
+import io.github.raghavsatyadev.appkit.energy.EnergyTextField
 import io.github.raghavsatyadev.dashlink.nav.QrScanner
 import io.github.raghavsatyadev.dashlink.pairing.DashPairStatus
 import io.github.raghavsatyadev.dashlink.sample.SampleData
@@ -64,7 +60,7 @@ fun DashScanPairScreen(
     when (status) {
       DashPairStatus.Connecting -> {
         Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-          LoadingIndicator(Modifier.size(96.dp))
+          EnergyOpenRing(size = 72.dp)
         }
         HeroText("Connecting to your phone", "Keep the QR code on screen until the dashcam reads a code aloud.")
       }
@@ -80,7 +76,7 @@ fun DashScanPairScreen(
             "DashLink needs the camera to read the QR code on your other phone.",
             icon = DashIcons.Videocam,
           ) {
-            Button(onClick = onAllowCamera) { Text("Allow camera") }
+            EnergyButton(onClick = onAllowCamera) { Text("Allow camera") }
           }
         } else if (scanner != null) {
           Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
@@ -88,15 +84,15 @@ fun DashScanPairScreen(
           }
         }
         if (scanner != null) {
-          TextButton(onClick = { manual = !manual }) {
+          EnergyGhostButton(onClick = { manual = !manual }) {
             Text(if (manual) "Hide pairing link" else "Enter pairing link manually")
           }
         }
         if (showPaste) {
-          OutlinedTextField(
-            pasted,
-            { pasted = it },
-            label = { Text("Pairing link") },
+          EnergyTextField(
+            value = pasted,
+            onValueChange = { pasted = it },
+            label = "Pairing link",
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
           )

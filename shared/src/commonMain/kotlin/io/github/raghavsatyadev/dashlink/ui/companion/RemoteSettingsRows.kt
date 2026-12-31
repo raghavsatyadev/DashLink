@@ -8,12 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyChip
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.EnergyTextField
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 import io.github.raghavsatyadev.dashlink.nav.SettingsSection
 import io.github.raghavsatyadev.dashlink.recording.ConfigCodec as K
@@ -143,7 +143,7 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit, enabled: Boo
           Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
           Text(row.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = row.on, onCheckedChange = null, enabled = enabled)
+        EnergySwitch(checked = row.on, onCheckedChange = null, enabled = enabled)
       }
     is ChoiceRow ->
       Column(
@@ -154,12 +154,11 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit, enabled: Boo
         Text(row.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           row.options.forEach { (value, label) ->
-            FilterChip(
+            EnergyChip(
               selected = value == row.selected,
               enabled = enabled,
               onClick = { if (enabled) onEdit(row.key, value) },
-              label = { Text(label, style = MaterialTheme.typography.labelLarge.tnum(), maxLines = 1, softWrap = false) },
-            )
+            ) { Text(label, style = MaterialTheme.typography.labelLarge.tnum(), maxLines = 1, softWrap = false) }
           }
         }
       }
@@ -172,14 +171,14 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit, enabled: Boo
       ) {
         Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
         Text(row.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        OutlinedTextField(
+        EnergyTextField(
           value = draft,
           onValueChange = { draft = it.take(row.maxLength) },
           enabled = enabled,
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
           trailingIcon = {
-            if (enabled && draft != row.value) TextButton(onClick = { onEdit(row.key, draft.trim()) }) { Text("Apply") }
+            if (enabled && draft != row.value) EnergyGhostButton(onClick = { onEdit(row.key, draft.trim()) }) { Text("Apply") }
           },
         )
       }

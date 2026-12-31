@@ -1,6 +1,5 @@
 package io.github.raghavsatyadev.dashlink.ui.companion
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +18,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,8 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -43,6 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
+import io.github.raghavsatyadev.appkit.energy.OnEnergy
+import io.github.raghavsatyadev.appkit.energy.fill
 import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
 import io.github.raghavsatyadev.dashlink.sample.DashcamLinkState
@@ -66,9 +67,6 @@ fun DashcamTabs(
   modifier: Modifier = Modifier,
 ) {
   if (dashcams.size < 2) return
-  val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-  val trackColor =
-    if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else MaterialTheme.colorScheme.surfaceContainerHigh
   val listState = rememberLazyListState()
   val reducedMotion = !animationsEnabled()
   val focusManager = LocalFocusManager.current
@@ -83,11 +81,9 @@ fun DashcamTabs(
   val duplicateNames =
     dashcams.groupingBy { it.name.trim().lowercase() }.eachCount().filterValues { it > 1 }.keys
 
-  Surface(
+  GlassPanel(
     modifier = modifier.fillMaxWidth(),
-    shape = RoundedCornerShape(16.dp),
-    color = trackColor,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+    shape = RoundedCornerShape(18.dp),
   ) {
     LazyRow(
       state = listState,
@@ -140,23 +136,23 @@ private fun DashcamTabPill(
   val dotColor =
     when {
       dashcam.link == DashcamLinkState.Offline ->
-        if (selected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
+        if (selected) OnEnergy.copy(alpha = 0.65f) else MaterialTheme.colorScheme.outline
       dashcam.link == DashcamLinkState.Connecting ->
-        if (selected) MaterialTheme.colorScheme.onPrimary else instrumentAmber()
+        if (selected) OnEnergy else instrumentAmber()
       dashcam.state == RecordingState.Recording ->
-        if (selected) MaterialTheme.colorScheme.onPrimary else RecRed
+        if (selected) OnEnergy else RecRed
       else ->
-        if (selected) MaterialTheme.colorScheme.onPrimary else nominalEmerald()
+        if (selected) OnEnergy else nominalEmerald()
     }
-  Surface(
+  val pillShape = RoundedCornerShape(14.dp)
+  Box(
     modifier =
       Modifier.heightIn(min = 48.dp)
-        .clip(RoundedCornerShape(12.dp))
+        .clip(pillShape)
+        .then(if (selected) Modifier.background(Brush.linearGradient(EnergyHue.Coral.fill())) else Modifier)
         .selectable(selected = selected, onClick = onClick, role = Role.Tab)
         .semantics(mergeDescendants = true) { contentDescription = description },
-    shape = RoundedCornerShape(12.dp),
-    color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
-    contentColor = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+    contentAlignment = Alignment.Center,
   ) {
     Row(
       modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -166,6 +162,7 @@ private fun DashcamTabPill(
       Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
       Text(
         text = label,
+        color = if (selected) OnEnergy else MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.labelLarge,
         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
         maxLines = 1,

@@ -5,9 +5,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import io.github.raghavsatyadev.appkit.energy.EnergyThemeToggleButton
 import io.github.raghavsatyadev.appkit.onboarding.OnboardingFlowScaffold
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
-import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.DashcamLoopPreset
@@ -70,7 +70,12 @@ fun DashLinkOnboardingScreen(
     modifier = modifier,
     onSkip = flow::skip,
     topBarTrailing = {
-      ExpressiveThemeToggleButton(mode = state.theme, onModeChange = actions.onTheme)
+      EnergyThemeToggleButton(
+        mode = state.theme,
+        onModeChange = actions.onTheme,
+        toLightLabel = "Switch to light theme",
+        toDarkLabel = "Switch to dark theme",
+      )
     },
   )
 }

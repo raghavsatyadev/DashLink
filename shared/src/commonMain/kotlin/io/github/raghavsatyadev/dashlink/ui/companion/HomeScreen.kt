@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:Suppress("unused")
 
 package io.github.raghavsatyadev.dashlink.ui.companion
 
@@ -16,13 +16,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
@@ -36,10 +31,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.AuroraShape
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
+import io.github.raghavsatyadev.appkit.energy.EnergyThemeToggleButton
+import io.github.raghavsatyadev.appkit.energy.aurora
+import io.github.raghavsatyadev.appkit.energy.rememberEnergyTime
 import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
 import io.github.raghavsatyadev.appkit.nav3.sharedContainer
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
-import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveThemeToggleButton
 import io.github.raghavsatyadev.dashlink.offload.OffloadState
 import io.github.raghavsatyadev.dashlink.sample.Clip
 import io.github.raghavsatyadev.dashlink.sample.Dashcam
@@ -89,8 +91,15 @@ fun HomeScreen(
     title = "DashLink",
     onBack = null,
     actions = {
-      ExpressiveThemeToggleButton(mode = theme, onModeChange = onTheme)
-      IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
+      EnergyThemeToggleButton(
+        mode = theme,
+        onModeChange = onTheme,
+        toLightLabel = "Switch to light theme",
+        toDarkLabel = "Switch to dark theme",
+      )
+      EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
+        Icon(DashIcons.Settings, contentDescription = "Settings")
+      }
     },
   ) {
     if (storeWarning != null) {
@@ -127,9 +136,8 @@ fun HomeScreen(
           )
         }
       }
-      OutlinedButton(
+      EnergySecondaryButton(
         onClick = onAdd,
-        shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
       ) {
         Icon(DashIcons.Add, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -175,12 +183,29 @@ private fun PrimaryDashcamHeroCard(
       dashcam.lastSeen?.let { "Last seen $it" },
     ).joinToString(", ")
 
+  val heroHue =
+    when {
+      dashcam.link == DashcamLinkState.Offline -> EnergyHue.Cobalt
+      dashcam.state == RecordingState.Recording -> EnergyHue.Coral
+      dashcam.state == RecordingState.Parked || dashcam.state == RecordingState.Overheated -> EnergyHue.Gold
+      else -> EnergyHue.Coral
+    }
+  val heroTime = rememberEnergyTime(dashcam.id, dashcam.state)
+
   InstrumentCard(
     onClick = onOpen,
     shape = RoundedCornerShape(DefaultCardCorner),
+    hue = heroHue,
+    glow = { 0.55f },
     modifier = Modifier.sharedContainer(dashcamContainerKey(dashcam.id)),
   ) {
-    Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(
+      Modifier
+        .fillMaxWidth()
+        .aurora(hue = { heroHue }, shape = AuroraShape.HORIZON, time = heroTime, gain = { 0.42f })
+        .padding(20.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Box(Modifier.size(10.dp).clip(CircleShape).background(stateDot))
@@ -222,9 +247,8 @@ private fun PrimaryDashcamHeroCard(
         }
       }
 
-      Button(
+      EnergyButton(
         onClick = onLive,
-        shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       ) {
         Icon(imageVector = DashIcons.Play, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -237,16 +261,14 @@ private fun PrimaryDashcamHeroCard(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        OutlinedButton(
+        EnergySecondaryButton(
           onClick = onSync,
-          shapes = ButtonDefaults.shapes(),
           modifier = Modifier.weight(1f, fill = true).heightIn(min = 48.dp),
         ) {
           Text("Sync Clips")
         }
-        OutlinedButton(
+        EnergySecondaryButton(
           onClick = onOpen,
-          shapes = ButtonDefaults.shapes(),
           modifier = Modifier.weight(1f, fill = true).heightIn(min = 48.dp),
         ) {
           Text("Details")

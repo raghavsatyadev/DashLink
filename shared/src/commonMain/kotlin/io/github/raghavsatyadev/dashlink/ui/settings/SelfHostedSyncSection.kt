@@ -4,17 +4,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,6 +18,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
+import io.github.raghavsatyadev.appkit.energy.EnergySegmentedRow
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.EnergyTextField
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.sync.SyncConfig
 import io.github.raghavsatyadev.dashlink.sync.SyncProvider
 import io.github.raghavsatyadev.dashlink.sync.SyncState
@@ -58,86 +59,88 @@ fun SelfHostedSyncSection(
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
   )
-  SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-    SyncProvider.entries.forEachIndexed { i, p ->
-      SegmentedButton(
-        selected = provider == p,
-        onClick = {
-          provider = p
-          if (p == SyncProvider.OFF) {
-            onSave(SyncProvider.OFF, serverUrl, username, wifiOnly, null)
-          }
-        },
-        shape = SegmentedButtonDefaults.itemShape(i, SyncProvider.entries.size),
-      ) {
-        Text(p.label)
+  val providers = SyncProvider.entries
+  EnergySegmentedRow(
+    options = providers.map { it.label },
+    selectedIndex = providers.indexOf(provider).coerceAtLeast(0),
+    onSelect = { idx ->
+      val p = providers[idx]
+      provider = p
+      if (p == SyncProvider.OFF) {
+        onSave(SyncProvider.OFF, serverUrl, username, wifiOnly, null)
       }
-    }
-  }
+    },
+    modifier = Modifier.fillMaxWidth(),
+  )
   if (provider != SyncProvider.OFF) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-      OutlinedTextField(
-        value = serverUrl,
-        onValueChange = { serverUrl = it },
-        label = { Text(if (provider == SyncProvider.IMMICH) "Immich server URL" else "WebDAV base URL") },
-        placeholder = { Text(if (provider == SyncProvider.IMMICH) "https://photos.home.arpa" else "https://nas.home.arpa/dav/dashlink") },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-      )
-      if (provider == SyncProvider.WEBDAV) {
-        OutlinedTextField(
-          value = username,
-          onValueChange = { username = it },
-          label = { Text("Username (optional; blank = Bearer token)") },
+    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+      Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        EnergyTextField(
+          value = serverUrl,
+          onValueChange = { serverUrl = it },
+          label = if (provider == SyncProvider.IMMICH) "Immich server URL" else "WebDAV base URL",
+          placeholder = if (provider == SyncProvider.IMMICH) "https://photos.home.arpa" else "https://nas.home.arpa/dav/dashlink",
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),
         )
-      }
-      OutlinedTextField(
-        value = secretDraft,
-        onValueChange = { secretDraft = it },
-        label = {
-          Text(
+        if (provider == SyncProvider.WEBDAV) {
+          EnergyTextField(
+            value = username,
+            onValueChange = { username = it },
+            label = "Username (optional; blank = Bearer token)",
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+          )
+        }
+        EnergyTextField(
+          value = secretDraft,
+          onValueChange = { secretDraft = it },
+          label =
             when {
               provider == SyncProvider.IMMICH -> "Immich API key"
               username.isNotBlank() -> "WebDAV password"
               else -> "Bearer token"
+            },
+          placeholder = if (config.hasCredential) "Saved in secure keystore (enter to replace)" else "Stored in secure keystore only",
+          visualTransformation = PasswordVisualTransformation(),
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth(),
+          trailingIcon = {
+            if (config.hasCredential && secretDraft.isEmpty()) {
+              EnergyGhostButton(onClick = onClearCredential) { Text("Clear") }
             }
-          )
-        },
-        placeholder = { Text(if (config.hasCredential) "Saved in secure keystore (enter to replace)" else "Stored in secure keystore only") },
-        visualTransformation = PasswordVisualTransformation(),
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth(),
-        trailingIcon = {
-          if (config.hasCredential && secretDraft.isEmpty()) {
-            TextButton(onClick = onClearCredential) { Text("Clear") }
-          }
-        },
-      )
-      ListItem(
-        headlineContent = { Text("Wi-Fi and charging only") },
-        supportingContent = { Text("Wait for home Wi-Fi and power before uploading clips and GPS/speed files") },
-        trailingContent = { Switch(checked = wifiOnly, onCheckedChange = { wifiOnly = it }) },
-      )
-      Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(
-          onClick = {
-            onSave(provider, serverUrl, username, wifiOnly, secretDraft.takeIf { it.isNotBlank() })
           },
-          enabled = !state.running && !state.verifying,
-        ) {
-          Text(if (state.verifying) "Verifying…" else "Save sync")
+        )
+        EnergyRow(
+          title = "Wi-Fi and charging only",
+          subtitle = "Wait for home Wi-Fi and power before uploading clips and GPS/speed files",
+          trailing = { EnergySwitch(checked = wifiOnly, onCheckedChange = { wifiOnly = it }) },
+          onClick = { wifiOnly = !wifiOnly },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+          EnergyButton(
+            onClick = {
+              onSave(provider, serverUrl, username, wifiOnly, secretDraft.takeIf { it.isNotBlank() })
+            },
+            enabled = !state.running && !state.verifying,
+            modifier = Modifier.weight(1f),
+          ) {
+            Text(if (state.verifying) "Verifying…" else "Save sync")
+          }
+          EnergySecondaryButton(
+            onClick = onSyncNow,
+            enabled = !state.running && !state.verifying && config.provider != SyncProvider.OFF,
+            modifier = Modifier.weight(1f),
+          ) {
+            Text(if (state.running) "Syncing…" else "Sync now")
+          }
         }
-        OutlinedButton(onClick = onSyncNow, enabled = !state.running && !state.verifying && config.provider != SyncProvider.OFF) {
-          Text(if (state.running) "Syncing…" else "Sync now")
+        state.error?.let { err ->
+          Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
-      }
-      state.error?.let { err ->
-        Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-      }
-      state.message?.let { msg ->
-        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        state.message?.let { msg ->
+          Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
       }
     }
   }

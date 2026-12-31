@@ -7,12 +7,12 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
 import io.github.raghavsatyadev.dashlink.editor.OverlayShape
 import io.github.raghavsatyadev.dashlink.editor.OverlayStyle
 import io.github.raghavsatyadev.dashlink.editor.TimedOverlay
@@ -26,7 +26,7 @@ fun OverlayPanel(state: ClipEditorState, positionMs: Long, faces: FaceActions?) 
   Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       HideFacesButton(state, faces)
-      OverlayShape.entries.forEach { OutlinedButton(onClick = { state.addOverlay(it) }) { Text("+ ${it.label}") } }
+      OverlayShape.entries.forEach { EnergySecondaryButton(onClick = { state.addOverlay(it) }) { Text("+ ${it.label}") } }
     }
     FaceScanStatus(state, faces)
     FaceList(state)
@@ -56,13 +56,13 @@ private fun SelectedShape(state: ClipEditorState, o: TimedOverlay, positionMs: L
   }
   FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
     if (o.path.isEmpty()) {
-      OutlinedButton(onClick = { state.addFollowPoint(positionMs) }) { Text("Follow a moving target") }
+      EnergySecondaryButton(onClick = { state.addFollowPoint(positionMs) }) { Text("Follow a moving target") }
     } else {
-      OutlinedButton(onClick = { state.addFollowPoint(positionMs) }) { Text("Add point here") }
-      OutlinedButton(onClick = { state.removeFollowPoint(positionMs) }, enabled = o.hasPointAt(positionMs)) { Text("Remove point here") }
-      TextButton(onClick = { state.stopFollowing(positionMs) }) { Text("Stop following") }
+      EnergySecondaryButton(onClick = { state.addFollowPoint(positionMs) }) { Text("Add point here") }
+      EnergySecondaryButton(onClick = { state.removeFollowPoint(positionMs) }, enabled = o.hasPointAt(positionMs)) { Text("Remove point here") }
+      EnergyGhostButton(onClick = { state.stopFollowing(positionMs) }) { Text("Stop following") }
     }
-    TextButton(onClick = state::removeSelected) { Text("Remove shape") }
+    EnergyGhostButton(onClick = state::removeSelected, danger = true) { Text("Remove shape") }
   }
   if (o.path.isNotEmpty()) {
     Text(

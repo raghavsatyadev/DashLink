@@ -26,7 +26,6 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
-import io.github.raghavsatyadev.appkit.theme.ui.ExpressiveAppTheme
 import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.nav.AppEnv
@@ -46,7 +45,7 @@ import io.github.raghavsatyadev.dashlink.recording.FakeDashSetupController
 import io.github.raghavsatyadev.dashlink.recording.FakeDashcamController
 import io.github.raghavsatyadev.dashlink.sync.FakeSyncController
 import io.github.raghavsatyadev.dashlink.sync.SyncController
-import io.github.raghavsatyadev.dashlink.ui.common.DashPalette
+import io.github.raghavsatyadev.dashlink.ui.common.DashLinkTheme
 import io.github.raghavsatyadev.dashlink.update.ApkPushController
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
@@ -150,7 +149,7 @@ fun App(
     LaunchedEffect(Unit) { onFirstContent() }
   }
   if (wrapTheme) {
-    ExpressiveAppTheme(mode = theme, palette = DashPalette, content = body)
+    DashLinkTheme(mode = theme, content = body)
   } else {
     body()
   }

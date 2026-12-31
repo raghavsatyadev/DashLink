@@ -25,14 +25,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -52,6 +46,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.components.CelebrationKind
 import io.github.raghavsatyadev.appkit.components.CelebrationOverlay
+import io.github.raghavsatyadev.appkit.energy.EnergyBadge
+import io.github.raghavsatyadev.appkit.energy.EnergyBar
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergyOpenRing
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.EnergySwitch
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.appkit.motion.AppMotion
 import io.github.raghavsatyadev.appkit.motion.FlyToTargetHost
 import io.github.raghavsatyadev.appkit.motion.animateCountUp
@@ -219,7 +220,7 @@ private fun TransferSummaryCard(
   val percent = if (allDone) rawPercent else rawPercent.coerceAtMost(99)
   val largeFont = LocalDensity.current.fontScale > 1.3f
 
-  InstrumentCard {
+  InstrumentCard(hue = if (allDone) EnergyHue.Emerald else EnergyHue.Coral, glow = { 0.45f }) {
     Column(
       modifier = Modifier.padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -230,13 +231,9 @@ private fun TransferSummaryCard(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Box(modifier = Modifier.size(56.dp), contentAlignment = Alignment.Center) {
-          CircularProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier.fillMaxSize(),
-            color = if (allDone) nominalEmerald() else MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            strokeWidth = 5.dp,
-            strokeCap = StrokeCap.Round,
+          EnergyOpenRing(
+            size = 56.dp,
+            hue = if (allDone) EnergyHue.Emerald else EnergyHue.Coral,
           )
           if (!largeFont) {
             Text(
@@ -262,14 +259,12 @@ private fun TransferSummaryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            Surface(
+            EnergyBadge(
+              hue = if (allDone) EnergyHue.Emerald else EnergyHue.Coral,
+              shape = CircleShape,
               modifier = Modifier.flyTarget(SAVED_COUNTER_TARGET, pulseScale = 0.06f),
-              shape = RoundedCornerShape(50),
-              color = MaterialTheme.colorScheme.primaryContainer,
-              contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             ) {
               Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
               ) {
@@ -290,16 +285,11 @@ private fun TransferSummaryCard(
         }
       }
       Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
-        if (running && animatedProgress < 1f) {
-          DashProgress { animatedProgress }
-        } else {
-          LinearProgressIndicator(
-            progress = { animatedProgress },
-            modifier = Modifier.fillMaxWidth(),
-            color = if (allDone) nominalEmerald() else MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-          )
-        }
+        EnergyBar(
+          progress = { animatedProgress },
+          hue = if (allDone) EnergyHue.Emerald else EnergyHue.Coral,
+          modifier = Modifier.fillMaxWidth(),
+        )
       }
     }
   }
@@ -308,17 +298,16 @@ private fun TransferSummaryCard(
 /** "Keep locked clips on dashcam" (default) vs "Also move & clear locked clips". */
 @Composable
 fun KeepLockedToggle(keepLocked: Boolean, onKeepLocked: (Boolean) -> Unit) {
-  ListItem(
-    headlineContent = { Text(if (keepLocked) "Keep locked clips on dashcam" else "Also move & clear locked clips") },
-    supportingContent = {
-      Text(
+  GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+    EnergyRow(
+      title = if (keepLocked) "Keep locked clips on dashcam" else "Also move & clear locked clips",
+      subtitle =
         if (keepLocked) "Locked events are copied here too, but stay on the Dashcam."
-        else "Locked events are copied, verified, then cleared like every other clip."
-      )
-    },
-    trailingContent = { Switch(checked = keepLocked, onCheckedChange = null) },
-    modifier = Modifier.toggleable(value = keepLocked, role = Role.Switch, onValueChange = onKeepLocked),
-  )
+        else "Locked events are copied, verified, then cleared like every other clip.",
+      trailing = { EnergySwitch(checked = keepLocked, onCheckedChange = null) },
+      modifier = Modifier.toggleable(value = keepLocked, role = Role.Switch, onValueChange = onKeepLocked),
+    )
+  }
 }
 
 @Composable
@@ -355,8 +344,12 @@ private fun OffloadRow(entry: OffloadEntry, running: Boolean) {
       animationSpec = AppMotion.effectsOrSnap(motionOn),
       label = "badgeTint_${seg.id}",
     )
-  ListItem(
-    leadingContent = {
+  GlassPanel(shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
+    Row(
+      modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
       Box(
         modifier =
           Modifier.flySource(seg.id)
@@ -371,40 +364,25 @@ private fun OffloadRow(entry: OffloadEntry, running: Boolean) {
           modifier = Modifier.size(18.dp),
         )
       }
-    },
-    overlineContent = {
-      Text(if (seg.locked) "Locked ${seg.category.lowercase()}" else seg.category.lowercase().replaceFirstChar { it.uppercase() })
-    },
-    headlineContent = { Text(seg.id) },
-    supportingContent = {
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(statusText(entry), style = MaterialTheme.typography.bodyMedium.tnum())
+      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+          if (seg.locked) "Locked ${seg.category.lowercase()}" else seg.category.lowercase().replaceFirstChar { it.uppercase() },
+          style = MaterialTheme.typography.labelSmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(seg.id, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Text(statusText(entry), style = MaterialTheme.typography.bodySmall.tnum(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         when (entry.status) {
-          OffloadStatus.Downloading ->
-            Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
-              if (running) {
-                DashProgress { animatedProgress }
-              } else {
-                LinearProgressIndicator(
-                  progress = { animatedProgress },
-                  modifier = Modifier.fillMaxWidth(),
-                  trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                )
-              }
-            }
+          OffloadStatus.Downloading,
           OffloadStatus.Queued ->
-            Box(Modifier.fillMaxWidth().height(10.dp), contentAlignment = Alignment.Center) {
-              LinearProgressIndicator(
-                progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth(),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-              )
-            }
+            EnergyBar(
+              progress = { animatedProgress },
+              hue = if (running) EnergyHue.Coral else EnergyHue.Gold,
+              modifier = Modifier.fillMaxWidth(),
+            )
           else -> Unit
         }
       }
-    },
-    trailingContent = {
       AnimatedVisibility(
         visible = done,
         enter = scaleIn(AppMotion.spatialOrSnap(motionOn, fast = true)) + fadeIn(AppMotion.effectsOrSnap(motionOn)),
@@ -417,8 +395,8 @@ private fun OffloadRow(entry: OffloadEntry, running: Boolean) {
           modifier = Modifier.size(22.dp),
         )
       }
-    },
-  )
+    }
+  }
 }
 
 /** Lightweight non-interactive token flown from a verified row to the saved counter. */

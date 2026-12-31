@@ -9,10 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,6 +25,10 @@ import dev.nucleusframework.mediaplayer.InitialPlayerState
 import dev.nucleusframework.mediaplayer.SubtitleTrack
 import dev.nucleusframework.mediaplayer.VideoPlayerState
 import dev.nucleusframework.mediaplayer.rememberVideoPlayerState
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergySlider
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.offload.localFileUri
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.VideoPlaceholder
@@ -72,11 +73,11 @@ fun ClipSurface(player: VideoPlayerState?, path: String?, label: String, modifie
     ClipPicture(player, path, Modifier.fillMaxWidth().aspectRatio(16f / 9f).recordInto(capture))
     overlay()
     player.error?.let {
-      Surface(
+      GlassPanel(
         modifier = Modifier.align(Alignment.BottomStart).padding(12.dp),
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.errorContainer,
-        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = RoundedCornerShape(14.dp),
+        hue = EnergyHue.Coral,
+        glow = { 0.45f },
       ) {
         Text("Can't play this clip: $it", Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
       }
@@ -95,11 +96,11 @@ private fun Modifier.recordInto(layer: GraphicsLayer?): Modifier =
 /** Play/pause, a scrubber (0..1) and the time. Without a player it drives [fallbackPosition]. */
 @Composable
 fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbackSeek: (Float) -> Unit) {
-  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-    IconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() }, enabled = player != null) {
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    EnergyIconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() }, enabled = player != null) {
       Icon(if (player?.isPlaying == true) DashIcons.Pause else DashIcons.Play, contentDescription = if (player?.isPlaying == true) "Pause" else "Play")
     }
-    Slider(
+    EnergySlider(
       value = player?.let { it.sliderPos / 1000f } ?: fallbackPosition,
       onValueChange = { v ->
         if (player == null) onFallbackSeek(v)
@@ -114,6 +115,7 @@ fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbac
           it.seekTo(it.sliderPos)
         }
       },
+      height = 36.dp,
       modifier = Modifier.weight(1f),
     )
     if (player != null) Text("${player.positionText} / ${player.durationText}", style = MaterialTheme.typography.labelMedium.tnum())

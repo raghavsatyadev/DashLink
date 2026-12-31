@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
 import io.github.raghavsatyadev.appkit.sample.SampleModeEntry
 import io.github.raghavsatyadev.dashlink.AppRole
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
@@ -67,21 +68,21 @@ fun RoleSelectScreen(onPick: (AppRole) -> Unit, onTrySample: () -> Unit) {
       title = "Dashcam",
       body = "An old phone mounted on the glass. Records continuously, survives reboots and heat, and needs no touch after pairing.",
       icon = DashIcons.Videocam,
-      iconTint = if (isDark) Color(0xFFFF7A73) else recRedText(),
+      iconTint = if (isDark) EnergyHue.Coral.darkInk else EnergyHue.Coral.ink,
       iconContainer = RecRed.copy(alpha = if (isDark) 0.16f else 0.11f),
-      borderColor = RecRed.copy(alpha = if (isDark) 0.30f else 0.22f),
+      hue = EnergyHue.Coral,
       onClick = { onPick(AppRole.Dashcam) },
     )
 
     RoleCard(
       tag = "LIVE · OFFLOAD · SETTINGS",
-      tagColor = MaterialTheme.colorScheme.primary,
+      tagColor = instrumentAmber(),
       title = "Companion",
       body = "Your everyday phone. Watch live road or cabin video, download SHA-256 verified clips, and tune dashcam settings.",
       icon = DashIcons.Phone,
-      iconTint = MaterialTheme.colorScheme.primary,
-      iconContainer = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.75f),
-      borderColor = MaterialTheme.colorScheme.primary.copy(alpha = if (isDark) 0.34f else 0.24f),
+      iconTint = instrumentAmber(),
+      iconContainer = EnergyHue.Gold.core.copy(alpha = if (isDark) 0.18f else 0.12f),
+      hue = EnergyHue.Gold,
       onClick = { onPick(AppRole.Companion) },
     )
 
@@ -127,10 +128,10 @@ private fun RoleCard(
   icon: ImageVector,
   iconTint: Color,
   iconContainer: Color,
-  borderColor: Color,
+  hue: EnergyHue,
   onClick: () -> Unit,
 ) {
-  InstrumentCard(onClick = onClick, borderColor = borderColor) {
+  InstrumentCard(onClick = onClick, hue = hue, glow = { 0.45f }) {
     Row(
       modifier = Modifier.fillMaxWidth().padding(18.dp),
       verticalAlignment = Alignment.Top,

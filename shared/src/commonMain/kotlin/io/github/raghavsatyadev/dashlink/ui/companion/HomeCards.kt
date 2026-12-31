@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@file:Suppress("unused")
 
 package io.github.raghavsatyadev.dashlink.ui.companion
 
@@ -17,14 +17,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -34,6 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyBadge
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
 import io.github.raghavsatyadev.appkit.motion.AppMotion
 import io.github.raghavsatyadev.appkit.motion.animationsEnabled
 import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
@@ -81,7 +80,7 @@ internal fun HomeOffloadBanner(
           Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (onPause != null) {
-          TextButton(onClick = onPause) { Text("Pause") }
+          EnergyGhostButton(onClick = onPause) { Text("Pause") }
         }
       }
       if (total > 0 && !state.waiting) {
@@ -114,9 +113,8 @@ internal fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = TextAlign.Center,
       )
-      Button(
+      EnergyButton(
         onClick = onAdd,
-        shapes = ButtonDefaults.shapes(),
         modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
       ) {
         Icon(DashIcons.Add, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -124,7 +122,7 @@ internal fun UnpairedHeroCard(onAdd: () -> Unit, onTrySample: (() -> Unit)?) {
         Text("Pair Dashcam", style = MaterialTheme.typography.titleSmall)
       }
       if (onTrySample != null) {
-        TextButton(onClick = onTrySample, shapes = ButtonDefaults.shapes()) {
+        EnergyGhostButton(onClick = onTrySample) {
           Text("Explore with sample dashcams")
         }
       }
@@ -145,7 +143,7 @@ internal fun LatestClipsStrip(clips: List<Clip>, onClip: (Clip) -> Unit, onAllCl
         style = MaterialTheme.typography.titleMedium,
         fontWeight = FontWeight.SemiBold,
       )
-      TextButton(onClick = onAllClips, shapes = ButtonDefaults.shapes()) {
+      EnergyGhostButton(onClick = onAllClips) {
         Text("All clips")
       }
     }
@@ -162,12 +160,12 @@ internal fun LatestClipsStrip(clips: List<Clip>, onClip: (Clip) -> Unit, onAllCl
 
 @Composable
 private fun LatestClipCard(clip: Clip, onClick: () -> Unit) {
-  val badgeColor =
+  val badgeHue =
     when (clip.kind) {
-      ClipKind.Event -> recRedText()
-      ClipKind.Motion -> instrumentAmber()
-      ClipKind.Manual -> MaterialTheme.colorScheme.primary
-      ClipKind.Loop -> MaterialTheme.colorScheme.onSurfaceVariant
+      ClipKind.Event -> EnergyHue.Coral
+      ClipKind.Motion -> EnergyHue.Gold
+      ClipKind.Manual -> EnergyHue.Cobalt
+      ClipKind.Loop -> EnergyHue.Emerald
     }
   InstrumentCard(onClick = onClick, modifier = Modifier.width(176.dp)) {
     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -176,16 +174,14 @@ private fun LatestClipCard(clip: Clip, onClick: () -> Unit) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        Surface(
+        EnergyBadge(
+          hue = badgeHue,
           shape = RoundedCornerShape(8.dp),
-          color = badgeColor.copy(alpha = 0.14f),
         ) {
           Text(
             clip.kind.label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.SemiBold,
-            color = badgeColor,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
           )
         }
         if (clip.offloaded) {

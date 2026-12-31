@@ -12,13 +12,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,13 +24,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.raghavsatyadev.appkit.energy.EnergyCheckbox
+import io.github.raghavsatyadev.appkit.energy.EnergyChip
+import io.github.raghavsatyadev.appkit.energy.EnergyHue
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
+import io.github.raghavsatyadev.appkit.energy.OnEnergy
+import io.github.raghavsatyadev.appkit.energy.fill
 import io.github.raghavsatyadev.dashlink.ui.common.ActionBar
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
+import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
 import io.github.raghavsatyadev.dashlink.ui.common.SectionHeader
 import io.github.raghavsatyadev.dashlink.ui.common.StatusPill
@@ -105,11 +109,10 @@ fun DashOemSurvivalScreen(
     ) {
       OemBrand.entries.forEach { brand ->
         val chipLabel = if (brand == detected) "${brand.label} · Yours" else brand.label
-        FilterChip(
+        EnergyChip(
           selected = selected == brand,
           onClick = { selectedName = brand.name },
-          label = { Text(chipLabel) },
-        )
+        ) { Text(chipLabel) }
       }
     }
 
@@ -121,7 +124,7 @@ fun DashOemSurvivalScreen(
 
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       if (selected.hasOemAutostart) {
-        OutlinedButton(
+        EnergySecondaryButton(
           onClick = {
             openedOemSettings = true
             onOpenOemSettings()
@@ -131,7 +134,7 @@ fun DashOemSurvivalScreen(
           Text("Autostart / Battery")
         }
       }
-      OutlinedButton(onClick = onOpenAppSettings, modifier = Modifier.weight(1f)) {
+      EnergySecondaryButton(onClick = onOpenAppSettings, modifier = Modifier.weight(1f)) {
         Text("DashLink App Info")
       }
     }
@@ -161,8 +164,10 @@ private fun DashOemSurvivalUnrestrictedDarkPreview() =
 
 @Composable
 private fun BatteryStatusCard(unrestricted: Boolean, onFix: () -> Unit) {
-  ElevatedCard(
-    onClick = if (unrestricted) ({}) else onFix,
+  InstrumentCard(
+    onClick = if (unrestricted) null else onFix,
+    hue = if (unrestricted) EnergyHue.Emerald else EnergyHue.Gold,
+    glow = { 0.40f },
     modifier = Modifier.fillMaxWidth(),
   ) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -175,6 +180,7 @@ private fun BatteryStatusCard(unrestricted: Boolean, onFix: () -> Unit) {
         StatusPill(
           text = if (unrestricted) "Unrestricted" else "Restricted",
           dot = if (unrestricted) nominalEmerald() else instrumentAmber(),
+          hue = if (unrestricted) EnergyHue.Emerald else EnergyHue.Gold,
         )
       }
       Text(
@@ -192,7 +198,7 @@ private fun BatteryStatusCard(unrestricted: Boolean, onFix: () -> Unit) {
 
 @Composable
 private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: () -> Unit) {
-  ElevatedCard(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
+  InstrumentCard(onClick = onToggle, modifier = Modifier.fillMaxWidth()) {
     Row(
       Modifier.padding(14.dp),
       horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -203,8 +209,9 @@ private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: 
           Modifier.padding(top = 2.dp)
             .size(28.dp)
             .clip(CircleShape)
-            .background(
-              if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer
+            .then(
+              if (checked) Modifier.background(Brush.linearGradient(EnergyHue.Emerald.fill()))
+              else Modifier.background(MaterialTheme.colorScheme.surfaceContainerHigh),
             ),
         contentAlignment = Alignment.Center,
       ) {
@@ -212,7 +219,7 @@ private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: 
           Icon(
             DashIcons.Check,
             contentDescription = "Done",
-            tint = MaterialTheme.colorScheme.onPrimary,
+            tint = OnEnergy,
             modifier = Modifier.size(16.dp),
           )
         } else {
@@ -220,15 +227,14 @@ private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: 
             "$number",
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.onSurface,
           )
         }
       }
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(step.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Surface(
+        GlassPanel(
           shape = RoundedCornerShape(10.dp),
-          color = MaterialTheme.colorScheme.surfaceContainerHigh,
           modifier = Modifier.fillMaxWidth(),
         ) {
           Text(
@@ -245,7 +251,7 @@ private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: 
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      Checkbox(checked = checked, onCheckedChange = { onToggle() })
+      EnergyCheckbox(checked = checked, onCheckedChange = { onToggle() })
     }
   }
 }

@@ -1,5 +1,3 @@
-@file:OptIn(ExperimentalMaterial3ExpressiveApi::class)
-
 package io.github.raghavsatyadev.dashlink.ui.companion
 
 import androidx.compose.foundation.Canvas
@@ -14,14 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +33,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
+import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
+import io.github.raghavsatyadev.appkit.energy.EnergyOpenRing
+import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
+import io.github.raghavsatyadev.appkit.energy.EnergyTextField
 import io.github.raghavsatyadev.dashlink.pairing.ClientPairStatus
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.sample.SampleData
@@ -69,7 +66,9 @@ fun CompanionWelcomeScreen(
     onBack = onBack,
     actions = {
       if (onSettings != null) {
-        IconButton(onClick = onSettings) { Icon(DashIcons.Settings, contentDescription = "Settings") }
+        EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
+          Icon(DashIcons.Settings, contentDescription = "Settings")
+        }
       }
     },
     bottomBar = { ActionBar("Add a dashcam", onAddDashcam, "Try sample", onTrySample) },
@@ -125,14 +124,14 @@ fun ShowPairQrScreen(
         )
         if (onRedeemInvite != null) {
           // A second Client joins with the owner's signed invite instead of the windshield QR.
-          OutlinedTextField(
-            invite,
-            { invite = it },
-            label = { Text("Have an invite? Paste it here") },
+          EnergyTextField(
+            value = invite,
+            onValueChange = { invite = it },
+            label = "Have an invite? Paste it here",
             singleLine = true,
             modifier = Modifier.fillMaxWidth(),
             trailingIcon = {
-              TextButton(onClick = { onRedeemInvite(invite.trim()) }, enabled = invite.trim().startsWith("dashlink://enroll")) {
+              EnergyGhostButton(onClick = { onRedeemInvite(invite.trim()) }, enabled = invite.trim().startsWith("dashlink://enroll")) {
                 Text("Join")
               }
             },
@@ -179,12 +178,12 @@ private fun PairCodeActions(uri: String, onRefresh: () -> Unit) {
     }
   }
   Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
-    OutlinedButton(onClick = onRefresh) {
+    EnergySecondaryButton(onClick = onRefresh) {
       Icon(DashIcons.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
       Spacer(Modifier.width(8.dp))
       Text("New code")
     }
-    OutlinedButton(
+    EnergySecondaryButton(
       onClick = {
         clipboard.setText(AnnotatedString(uri))
         copied = true
@@ -200,7 +199,7 @@ private fun PairCodeActions(uri: String, onRefresh: () -> Unit) {
 @Composable
 private fun Waiting(title: String, body: String) {
   Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-    LoadingIndicator(Modifier.size(96.dp))
+    EnergyOpenRing(size = 72.dp)
   }
   HeroText(title, body)
 }

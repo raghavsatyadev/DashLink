@@ -1,8 +1,6 @@
 package io.github.raghavsatyadev.dashlink.nav
 
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -22,6 +20,9 @@ import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
+import io.github.raghavsatyadev.appkit.energy.EnergyButton
+import io.github.raghavsatyadev.appkit.energy.EnergyDialog
+import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
 import io.github.raghavsatyadev.dashlink.editor.ExportState
 import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.FacePack
@@ -191,12 +192,12 @@ fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
             } else null,
         )
         if (confirmCancel) {
-          AlertDialog(
+          EnergyDialog(
             onDismissRequest = { confirmCancel = false },
             title = { Text("Stop saving this copy?") },
             text = { Text("The copy being saved will be cancelled.") },
             confirmButton = {
-              TextButton(
+              EnergyButton(
                 onClick = {
                   confirmCancel = false
                   vm.cancelExport()
@@ -206,7 +207,7 @@ fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
                 Text("Stop")
               }
             },
-            dismissButton = { TextButton(onClick = { confirmCancel = false }) { Text("Keep saving") } },
+            dismissButton = { EnergyGhostButton(onClick = { confirmCancel = false }) { Text("Keep saving") } },
           )
         }
       }
