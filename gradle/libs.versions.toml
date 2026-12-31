@@ -13,10 +13,10 @@ minSdk = "29"
 compileSdk = "37"
 buildTools = "37.0.0"
 
-versionCode = "10"
-versionName = "0.1.9"
+versionCode = "11"
+versionName = "0.1.10"
 # Desktop installers (MSI) need MAJOR > 0.
-desktopPackageVersion = "1.0.1"
+desktopPackageVersion = "1.0.2"
 
 # DashLink-only libraries (approved in AGENTS.md)
 camerax = "1.7.0"
