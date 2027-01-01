@@ -9,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -31,8 +30,8 @@ private const val MIN_SPAN = 0.02f
 
 @Composable
 fun TrimPanel(state: ClipEditorState) {
-  Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-    RangeSlider(value = state.trim, onValueChange = { if (it.endInclusive - it.start >= MIN_SPAN) state.trim = it })
+  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    LabeledRange("Trim window", state.trim) { state.trim = it }
     val spec = state.spec()
     Text(
       "${clock(spec.trimStartMs)} – ${clock(spec.trimEndMs)} · new copy is ${clock(spec.durationMs)} long",
@@ -96,7 +95,26 @@ internal fun LabeledSlider(label: String, value: Float, onChange: (Float) -> Uni
 @Composable
 internal fun LabeledRange(label: String, value: ClosedFloatingPointRange<Float>, onChange: (ClosedFloatingPointRange<Float>) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelLarge)
-  RangeSlider(value = value, onValueChange = { if (it.endInclusive - it.start >= MIN_SPAN) onChange(it) })
+  Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text("Start", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      EnergySlider(
+        value = value.start,
+        onValueChange = { s -> onChange(s.coerceAtMost(value.endInclusive - MIN_SPAN)..value.endInclusive) },
+        valueRange = 0f..1f,
+        height = 34.dp,
+      )
+    }
+    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      Text("End", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+      EnergySlider(
+        value = value.endInclusive,
+        onValueChange = { e -> onChange(value.start..e.coerceAtLeast(value.start + MIN_SPAN)) },
+        valueRange = 0f..1f,
+        height = 34.dp,
+      )
+    }
+  }
 }
 
 @Composable

@@ -6,8 +6,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,7 +27,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -107,12 +106,14 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
     }
   val lensCaption = dashcam.lenses.joinToString(" · ") { it.label.uppercase() }.ifBlank { "FRONT" }
 
-  Surface(
-    onClick = onLive,
-    modifier = Modifier.fillMaxWidth().aspectRatio(16f / 9f),
-    shape = RoundedCornerShape(22.dp),
-    color = ViewfinderBg,
-    border = BorderStroke(1.dp, border),
+  Box(
+    modifier =
+      Modifier.fillMaxWidth()
+        .aspectRatio(16f / 9f)
+        .clip(RoundedCornerShape(22.dp))
+        .background(ViewfinderBg)
+        .border(1.dp, border, RoundedCornerShape(22.dp))
+        .clickable(onClick = onLive),
   ) {
     Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(ViewfinderGlow, ViewfinderBg)))) {
       val isRecording = dashcam.state == RecordingState.Recording
@@ -209,18 +210,16 @@ private fun HeroViewfinderCard(dashcam: Dashcam, onLive: () -> Unit) {
 
 @Composable
 private fun ViewfinderBadge(content: @Composable () -> Unit) {
-  Surface(
-    shape = CircleShape,
-    color = Color.Black.copy(alpha = 0.62f),
-    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+  Row(
+    modifier =
+      Modifier.clip(CircleShape)
+        .background(Color.Black.copy(alpha = 0.62f))
+        .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+        .padding(horizontal = 10.dp, vertical = 5.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      content()
-    }
+    content()
   }
 }
 

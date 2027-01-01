@@ -1,7 +1,7 @@
 package io.github.raghavsatyadev.dashlink.ui.companion
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -10,11 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.tooling.preview.Preview
@@ -59,20 +59,19 @@ fun LiveViewScreen(
           else -> "CONNECTING"
         }
       // A dark pill keeps the white status readable over a bright picture.
-      Surface(
-        modifier = Modifier.align(Alignment.TopStart).padding(12.dp),
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.62f),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+      Row(
+        modifier =
+          Modifier.align(Alignment.TopStart)
+            .padding(12.dp)
+            .clip(CircleShape)
+            .background(Color.Black.copy(alpha = 0.62f))
+            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Row(
-          Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-          Box(Modifier.size(8.dp).background(statusDot, CircleShape))
-          Text(statusLabel, color = Color.White, style = MaterialTheme.typography.labelLarge)
-        }
+        Box(Modifier.size(8.dp).background(statusDot, CircleShape))
+        Text(statusLabel, color = Color.White, style = MaterialTheme.typography.labelLarge)
       }
     }
     if (dashcam.lenses.size > 1) {
