@@ -113,12 +113,9 @@ fun DashcamHomeScreen(
     if (storeWarning != null) {
       InfoCard("Pairing storage", storeWarning)
     }
-    InstrumentCard(shape = RoundedCornerShape(DefaultCardCorner), hue = heroHue, glow = { 0.55f }) {
+    InstrumentCard(shape = RoundedCornerShape(DefaultCardCorner), hue = heroHue, glow = { 0.50f }) {
       Column(
-        Modifier
-          .fillMaxWidth()
-          .aurora(hue = { heroHue }, shape = AuroraShape.HORIZON, time = heroTime, gain = { 0.44f })
-          .padding(20.dp),
+        Modifier.fillMaxWidth().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
       ) {
         Row(

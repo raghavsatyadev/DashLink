@@ -196,14 +196,11 @@ private fun PrimaryDashcamHeroCard(
     onClick = onOpen,
     shape = RoundedCornerShape(DefaultCardCorner),
     hue = heroHue,
-    glow = { 0.55f },
+    glow = { 0.50f },
     modifier = Modifier.sharedContainer(dashcamContainerKey(dashcam.id)),
   ) {
     Column(
-      Modifier
-        .fillMaxWidth()
-        .aurora(hue = { heroHue }, shape = AuroraShape.HORIZON, time = heroTime, gain = { 0.42f })
-        .padding(20.dp),
+      Modifier.fillMaxWidth().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
