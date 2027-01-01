@@ -32,7 +32,7 @@ fun MacrobenchmarkScope.dashcamJourney() {
   tap(By.text("Details"))
   tap(By.text("Clips"))
   scrollScreen(repeats = 1)
-  tap(By.text("Events"))
+  tap(By.textStartsWith("Events"))
   tap(By.text("Overview"))
   tap(By.desc("Dashcam settings"))
   scrollScreen()
