@@ -1,15 +1,17 @@
 package io.github.raghavsatyadev.dashlink.ui.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.material3.ListItem
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.components.AboutSection
 import io.github.raghavsatyadev.appkit.components.EcosystemApps
 import io.github.raghavsatyadev.appkit.components.RelatedAppsSection
 import io.github.raghavsatyadev.appkit.components.privacyPolicyUrl
+import io.github.raghavsatyadev.appkit.energy.EnergyRow
+import io.github.raghavsatyadev.appkit.energy.GlassPanel
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
@@ -56,17 +58,16 @@ fun AboutScreen(
     AboutSection(privacyPolicyUrl(DASHLINK_PRODUCT), versionName = versionName, onCheckForUpdates = onCheckForUpdates)
     if (onPushDashcamApk != null) {
       val targetName = apkPushTargetName ?: "Dashcam"
-      ListItem(
-        headlineContent = { Text("Send update to $targetName") },
-        supportingContent = {
-          Text(
+      GlassPanel(shape = RoundedCornerShape(22.dp)) {
+        EnergyRow(
+          title = "Send update to $targetName",
+          subtitle =
             apkPushState.message
               ?: if (apkPushTargetOnline) "Send a local DashLink APK over Wi-Fi to update $targetName"
-              else "Connect to $targetName to send an update"
-          )
-        },
-        modifier = Modifier.clickable(enabled = !apkPushState.busy && apkPushTargetOnline, onClick = onPushDashcamApk),
-      )
+              else "Connect to $targetName to send an update",
+          onClick = if (!apkPushState.busy && apkPushTargetOnline) onPushDashcamApk else null,
+        )
+      }
     }
     Text("Recordings stay on your devices. No account, no cloud.")
     RelatedAppsSection(
