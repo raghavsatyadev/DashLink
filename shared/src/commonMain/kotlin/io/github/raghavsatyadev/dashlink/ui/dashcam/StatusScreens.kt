@@ -5,11 +5,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.energy.EnergyDivider
@@ -27,7 +29,6 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
 import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
-import io.github.raghavsatyadev.dashlink.ui.common.PhaseNote
 import io.github.raghavsatyadev.dashlink.ui.common.RecRed
 import io.github.raghavsatyadev.dashlink.ui.common.SectionHeader
 import io.github.raghavsatyadev.dashlink.ui.common.StatusPill
@@ -40,6 +41,7 @@ fun DashStatusOverlayScreen(
   onBack: () -> Unit,
   onRepair: () -> Unit,
   onSettings: () -> Unit,
+  onOemSurvival: (() -> Unit)? = null,
   showLauncherExit: Boolean = false,
   onOpenDefaultLauncher: () -> Unit = {},
   onOpenHomeSettings: () -> Unit = {},
@@ -88,8 +90,13 @@ fun DashStatusOverlayScreen(
         EnergyRow(
           title = "Mute microphone",
           subtitle = "Clips keep an audio track with silence",
-          trailing = { EnergySwitch(checked = status.micMuted, onCheckedChange = onMicMuted) },
-          onClick = { onMicMuted(!status.micMuted) },
+          trailing = { EnergySwitch(checked = status.micMuted, onCheckedChange = null) },
+          modifier =
+            Modifier.toggleable(
+              value = status.micMuted,
+              role = Role.Switch,
+              onValueChange = onMicMuted,
+            ),
         )
       }
     }
@@ -101,6 +108,14 @@ fun DashStatusOverlayScreen(
           subtitle = "Role, theme, diagnostics",
           onClick = onSettings,
         )
+        if (onOemSurvival != null) {
+          EnergyDivider(Modifier.padding(horizontal = 16.dp))
+          EnergyRow(
+            title = "Background & OEM survival",
+            subtitle = "Battery optimization and autostart checklist",
+            onClick = onOemSurvival,
+          )
+        }
         if (showLauncherExit) {
           EnergyDivider(Modifier.padding(horizontal = 16.dp))
           EnergyRow(
@@ -170,7 +185,10 @@ fun DashRepairScreen(onShowScanner: () -> Unit, onCancel: () -> Unit) {
       "Old pairings stay until you remove them. The dashcam keeps recording while you pair.",
     )
     InfoCard("Voice guided", "\"Hold the QR code about 20 centimetres from the windshield.\"")
-    PhaseNote("Phase 3 wires the Volume-Down trigger and TTS prompts.")
+    InfoCard(
+      "Screen-blind shortcut",
+      "When the screen is dark, hold Volume Down or press and hold anywhere on the black screen for 10 seconds to start voice-guided re-pairing.",
+    )
   }
 }
 

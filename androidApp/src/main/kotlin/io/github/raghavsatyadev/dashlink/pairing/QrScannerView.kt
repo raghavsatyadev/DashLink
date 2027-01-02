@@ -32,10 +32,15 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the first `dashlink://` payload once, on the main thread, then ignores further frames.
  */
 @Composable
-fun QrScannerView(modifier: Modifier, onText: (String) -> Unit) {
+fun QrScannerView(
+  modifier: Modifier,
+  onText: (String) -> Unit,
+  onCameraUnavailable: () -> Unit = {},
+) {
   val context = LocalContext.current
   val owner = LocalLifecycleOwner.current
   val latest by rememberUpdatedState(onText)
+  val latestUnavailable by rememberUpdatedState(onCameraUnavailable)
   val previewView = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FILL_CENTER } }
   DisposableEffect(owner) {
     val executor = Executors.newSingleThreadExecutor()
@@ -58,9 +63,18 @@ fun QrScannerView(modifier: Modifier, onText: (String) -> Unit) {
       // Left the screen before the provider was ready: never grab the camera from the recorder.
       if (disposed) return@addListener
       runCatching {
-        provider = future.get()
-        provider?.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
-      }.onFailure { Log.w(TAG, "QR camera bind failed", it) }
+        val camProvider = future.get()
+        provider = camProvider
+        if (!camProvider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+          Log.w(TAG, "No back camera available for QR scanner; falling back to paste mode")
+          latestUnavailable()
+        } else {
+          camProvider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+        }
+      }.onFailure {
+        Log.w(TAG, "QR camera bind failed", it)
+        latestUnavailable()
+      }
     }, ContextCompat.getMainExecutor(context))
     onDispose {
       disposed = true

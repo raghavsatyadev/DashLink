@@ -34,7 +34,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
-import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
 import io.github.raghavsatyadev.appkit.energy.EnergyOpenRing
 import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
 import io.github.raghavsatyadev.appkit.energy.EnergyTextField
@@ -46,49 +45,12 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.HeroText
-import io.github.raghavsatyadev.dashlink.ui.common.InfoCard
 import io.github.raghavsatyadev.dashlink.ui.common.LivePreviewSurface
 import io.github.raghavsatyadev.dashlink.ui.common.PhaseNote
 import io.github.raghavsatyadev.dashlink.ui.common.SasCode
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 import kotlin.time.Clock
 import kotlinx.coroutines.delay
-
-@Composable
-fun CompanionWelcomeScreen(
-  onAddDashcam: () -> Unit,
-  onTrySample: () -> Unit,
-  onBack: (() -> Unit)?,
-  onSettings: (() -> Unit)? = null,
-) {
-  DashScaffold(
-    title = "DashLink",
-    onBack = onBack,
-    actions = {
-      if (onSettings != null) {
-        EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
-          Icon(DashIcons.Settings, contentDescription = "Settings")
-        }
-      }
-    },
-    bottomBar = { ActionBar("Add a dashcam", onAddDashcam, "Try sample", onTrySample) },
-  ) {
-    HeroText(
-      "Your dashcams, from here",
-      "Watch live, download clips with checksums, and change settings without touching the mounted phone.",
-    )
-    InfoCard("One QR, once", "Pair by showing a QR code to the dashcam. It reconnects by itself after that.", icon = DashIcons.Shield)
-    InfoCard("Verified downloads", "Every clip is checked before the dashcam is allowed to free its space.", icon = DashIcons.Download)
-  }
-}
-
-@Preview
-@Composable
-private fun CompanionWelcomeLightPreview() = DashPreview(dark = false) { CompanionWelcomeScreen({}, {}, null) }
-
-@Preview
-@Composable
-private fun CompanionWelcomeDarkPreview() = DashPreview(dark = true) { CompanionWelcomeScreen({}, {}, null) }
 
 /** One-time pairing QR (Noise_KXpsk2 invite). Always drawn dark-on-white so any camera reads it. */
 @Composable

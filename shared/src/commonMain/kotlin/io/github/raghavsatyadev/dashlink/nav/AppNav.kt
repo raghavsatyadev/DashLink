@@ -1,37 +1,47 @@
 package io.github.raghavsatyadev.dashlink.nav
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.navigation3.runtime.NavBackStack
-import androidx.navigation3.runtime.NavKey
+import kotlin.reflect.KClass
 
-/** The one back stack; screens get lambdas from the entry provider, never this object. */
+/**
+ * Platform-backed navigation handle wrapping `NavHostController` (Google `navigation-compose:2.10.2`
+ * on Android, `org.jetbrains.androidx.navigation:navigation-compose:2.10.0` on Desktop).
+ */
 @Stable
-class AppNav(val backStack: NavBackStack<NavKey>) {
-  val current: NavKey?
-    get() = backStack.lastOrNull()
+interface AppNav {
+  /** Reactive Compose check: true when the active top destination matches [routeClass]. */
+  @Composable fun isCurrent(routeClass: KClass<out AppRoute>): Boolean
 
-  /** Opens [key] on top unless it is already showing. */
-  fun open(key: NavKey) {
-    if (backStack.lastOrNull() != key) backStack.add(key)
-  }
+  /** Non-composable snapshot check of the active top destination. */
+  fun isCurrentNow(routeClass: KClass<out AppRoute>): Boolean
 
-  /** Pops one screen; the root stays. */
-  fun back() {
-    if (backStack.size > 1) backStack.removeAt(backStack.lastIndex)
-  }
+  /** Reactive Compose check: true when [routeClass] is anywhere on the active back stack. */
+  @Composable fun hasRouteInStack(routeClass: KClass<out AppRoute>): Boolean
 
-  /** Replaces the top screen with [key]. */
-  fun replace(key: NavKey) {
-    if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex)
-    backStack.add(key)
-  }
+  /** Non-composable snapshot check for whether any of [routeClasses] is currently on the stack. */
+  fun hasAnyRouteNow(vararg routeClasses: KClass<out AppRoute>): Boolean
+
+  /** Opens [route] on top (`launchSingleTop = true`). */
+  fun open(route: AppRoute)
+
+  /** Pops one screen when there is a previous entry; root stays so OS handles back-to-home. */
+  fun back()
+
+  /** Replaces the current top screen with [route]. */
+  fun replace(route: AppRoute)
+
+  /** Pops down to [popUpToClass] (inclusive) and pushes [route]. */
+  fun replaceFrom(popUpToClass: KClass<out AppRoute>, route: AppRoute)
+
+  /** Pops back to [routeClass] without removing it (unless [inclusive] is true). */
+  fun popBackTo(routeClass: KClass<out AppRoute>, inclusive: Boolean = false)
 
   /** Clears the stack and starts again at [root] (role switch, pairing done, Blackout). */
-  fun resetTo(root: NavKey) {
-    backStack.clear()
-    backStack.add(root)
-  }
+  fun resetTo(root: AppRoute)
 }
+
+@Composable expect fun rememberAppNav(): AppNav
 
 val LocalAppNav = staticCompositionLocalOf<AppNav> { error("No AppNav provided") }

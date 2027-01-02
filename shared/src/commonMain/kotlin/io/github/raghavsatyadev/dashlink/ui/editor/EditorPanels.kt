@@ -13,6 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.energy.EnergyBar
 import io.github.raghavsatyadev.appkit.energy.EnergyChip
@@ -89,7 +92,17 @@ internal fun <T> ChipRow(items: List<T>, label: (T) -> String, selected: T, onSe
 @Composable
 internal fun LabeledSlider(label: String, value: Float, onChange: (Float) -> Unit) {
   Text(label, style = MaterialTheme.typography.labelLarge)
-  EnergySlider(value = value, onValueChange = onChange, valueRange = 0.05f..1f, height = 36.dp)
+  EnergySlider(
+    value = value,
+    onValueChange = onChange,
+    valueRange = 0.05f..1f,
+    height = 48.dp,
+    modifier =
+      Modifier.fillMaxWidth().semantics {
+        contentDescription = label
+        stateDescription = "${(value * 100f).toInt()} percent"
+      },
+  )
 }
 
 @Composable
@@ -102,7 +115,12 @@ internal fun LabeledRange(label: String, value: ClosedFloatingPointRange<Float>,
         value = value.start,
         onValueChange = { s -> onChange(s.coerceAtMost(value.endInclusive - MIN_SPAN)..value.endInclusive) },
         valueRange = 0f..1f,
-        height = 34.dp,
+        height = 48.dp,
+        modifier =
+          Modifier.fillMaxWidth().semantics {
+            contentDescription = "$label start"
+            stateDescription = "${(value.start * 100f).toInt()} percent"
+          },
       )
     }
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -111,7 +129,12 @@ internal fun LabeledRange(label: String, value: ClosedFloatingPointRange<Float>,
         value = value.endInclusive,
         onValueChange = { e -> onChange(value.start..e.coerceAtLeast(value.start + MIN_SPAN)) },
         valueRange = 0f..1f,
-        height = 34.dp,
+        height = 48.dp,
+        modifier =
+          Modifier.fillMaxWidth().semantics {
+            contentDescription = "$label end"
+            stateDescription = "${(value.endInclusive * 100f).toInt()} percent"
+          },
       )
     }
   }

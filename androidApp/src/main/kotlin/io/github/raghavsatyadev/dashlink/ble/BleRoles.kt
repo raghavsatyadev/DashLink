@@ -1,6 +1,8 @@
 package io.github.raghavsatyadev.dashlink.ble
 
 import android.content.Context
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.dashlink.link.ClientLink
 import io.github.raghavsatyadev.dashlink.link.ClientSession
 import io.github.raghavsatyadev.dashlink.link.FrameCipher
@@ -9,6 +11,7 @@ import io.github.raghavsatyadev.dashlink.link.LinkServerCore
 import io.github.raghavsatyadev.dashlink.link.PeerRecord
 import io.github.raghavsatyadev.dashlink.link.TransportAttempt
 import io.github.raghavsatyadev.dashlink.link.toHex
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -104,8 +107,11 @@ class DashcamBleHost(
       synchronized(peers) { peers.put(session.peerId, peer) }?.let { old -> scope.launch { old.channel.close() } }
       peer.start(scope).join()
       synchronized(peers) { if (peers[session.peerId] === peer) peers.remove(session.peerId) }
-    } catch (_: Throwable) {
+    } catch (e: CancellationException) {
+      throw e
+    } catch (e: Exception) {
       // A failed or dropped BLE session just ends; the Client retries with a fresh handshake.
+      DiagnosticsManager.log(LogLevel.DEBUG, "DashcamBleHost", "BLE session ended", e)
     } finally {
       runCatching { pipe.close() }
     }
@@ -157,7 +163,12 @@ class ClientBleAttempt(context: Context) : TransportAttempt {
         gatt.stop()
       }
       session
-    } catch (_: Throwable) {
+    } catch (e: CancellationException) {
+      runCatching { pipe.close() }
+      gatt.stop()
+      throw e
+    } catch (e: Exception) {
+      DiagnosticsManager.log(LogLevel.DEBUG, "ClientBleAttempt", "BLE KK handshake failed", e)
       runCatching { pipe.close() }
       gatt.stop()
       null

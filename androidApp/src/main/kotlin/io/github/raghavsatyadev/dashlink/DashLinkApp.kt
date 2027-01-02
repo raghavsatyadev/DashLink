@@ -12,13 +12,21 @@ import androidx.core.content.ContextCompat
 import io.github.raghavsatyadev.appkit.diagnostics.AndroidDiagnosticsPlatform
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsConfig
 import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.updater.AppUpdates
 import io.github.raghavsatyadev.dashlink.editor.YuNetFaceDetector
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
+import io.github.raghavsatyadev.dashlink.update.createAppUpdates
+import java.lang.ref.WeakReference
 
 class DashLinkApp : Application() {
   val prefs by lazy { androidPrefs(this) }
   /** One per process: it owns the downloaded face detection files. */
   val faceDetector by lazy { YuNetFaceDetector(this) }
+
+  private var activeActivityRef: WeakReference<Activity>? = null
+  val appUpdates: AppUpdates by lazy {
+    createAppUpdates(this) { activeActivityRef?.get() }
+  }
 
   override fun onCreate() {
     super.onCreate()
@@ -31,16 +39,21 @@ class DashLinkApp : Application() {
         private var started = 0
 
         override fun onActivityStarted(activity: Activity) {
+          activeActivityRef = WeakReference(activity)
           if (++started == 1) androidLink.controller.setForeground(true)
         }
 
+        override fun onActivityResumed(a: Activity) {
+          activeActivityRef = WeakReference(a)
+        }
+
         override fun onActivityStopped(activity: Activity) {
+          if (activeActivityRef?.get() === activity) activeActivityRef = null
           started = (started - 1).coerceAtLeast(0)
           if (started == 0) androidLink.controller.setForeground(false)
         }
 
         override fun onActivityCreated(a: Activity, b: Bundle?) {}
-        override fun onActivityResumed(a: Activity) {}
         override fun onActivityPaused(a: Activity) {}
         override fun onActivitySaveInstanceState(a: Activity, outState: Bundle) {}
         override fun onActivityDestroyed(a: Activity) {}

@@ -102,7 +102,7 @@ class ClientPairingListener(
       failures = 0
       try {
         val srv =
-          embeddedServer(ServerCIO, port = 0, host = "0.0.0.0") {
+          embeddedServer(ServerCIO, port = 0, host = "0.0.0.0", watchPaths = emptyList()) {
             install(ServerWebSockets) { maxFrameSize = 64 * 1024L }
             routing { webSocket(PATH) { handle(this, sid) } }
           }

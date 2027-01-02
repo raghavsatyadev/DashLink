@@ -46,14 +46,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.io.asSource
 import kotlinx.io.buffered
 
-/** Small non-secret key-value store for sync settings (credentials never go here). */
-interface SyncPrefsStore {
-  fun getString(key: String, default: String): String
-  fun putString(key: String, value: String)
-  fun getBoolean(key: String, default: Boolean): Boolean
-  fun putBoolean(key: String, value: Boolean)
-}
-
 /**
  * Optional self-hosted home Wi-Fi sync engine for verified offloaded clips and their GPS/speed
  * telemetry sidecars (Immich or WebDAV).
@@ -112,11 +104,15 @@ class SelfHostedSyncEngine(
     if (provider == SyncProvider.OFF) {
       persistConfig(provider, cleanUrl, cleanUser, wifiAndChargingOnly, cleanSecret, "Sync turned off"); return
     }
-    SyncTelemetry.validateServerUrl(cleanUrl)?.let { err -> _state.update { it.copy(error = err, message = null) }; return }
+    SyncTelemetry.validateServerUrlSyntax(cleanUrl)?.let { err -> _state.update { it.copy(error = err, message = null) }; return }
     val effectiveSecret = cleanSecret ?: secrets.get(SECRET_KEY)?.trim().orEmpty()
     if (_state.value.verifying) return
     scope.launch {
       _state.update { it.copy(verifying = true, error = null, message = null) }
+      val hostError = SyncTelemetry.validateServerUrlResolved(cleanUrl)
+      if (hostError != null) {
+        _state.update { it.copy(verifying = false, error = hostError, message = null) }; return@launch
+      }
       val verifyError = SyncCredentialVerifier.verify(http, provider, cleanUrl, cleanUser, effectiveSecret)
       if (verifyError != null) {
         _state.update { it.copy(verifying = false, error = verifyError, message = null) }; return@launch
@@ -157,7 +153,7 @@ class SelfHostedSyncEngine(
         if (manual) _state.update { it.copy(message = "Choose Immich or WebDAV to enable sync", error = null) }
         return false
       }
-      val urlError = SyncTelemetry.validateServerUrl(cfg.serverUrl)
+      val urlError = SyncTelemetry.validateServerUrlResolved(cfg.serverUrl)
       if (urlError != null) {
         _state.update { it.copy(error = urlError, message = null) }
         return false

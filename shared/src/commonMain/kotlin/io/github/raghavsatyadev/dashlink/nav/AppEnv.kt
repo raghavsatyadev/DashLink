@@ -3,7 +3,6 @@ package io.github.raghavsatyadev.dashlink.nav
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.ui.Modifier
-import androidx.navigation3.runtime.NavKey
 import io.github.raghavsatyadev.appkit.sample.SampleMode
 import io.github.raghavsatyadev.dashlink.AppPlatform
 import io.github.raghavsatyadev.dashlink.AppPrefs
@@ -25,7 +24,7 @@ import io.github.raghavsatyadev.dashlink.sync.FakeSyncController
 import io.github.raghavsatyadev.dashlink.sync.SyncController
 import io.github.raghavsatyadev.dashlink.update.ApkPushController
 
-/** What entry providers need beyond the back stack: platform hooks, prefs and sample mode. */
+/** What route entries need beyond the navigation controller: platform hooks, prefs and sample mode. */
 @Stable
 class AppEnv(
   val platform: AppPlatform,
@@ -36,7 +35,7 @@ class AppEnv(
   val deviceVendor: String = "",
   /** Opens this app's system settings page (battery, autostart). No-op on desktop. */
   val openAppSettings: () -> Unit = {},
-  /** Self-update check; null where updates come from elsewhere (Prod, desktop for now). */
+  /** Self-update check; null where updates come from elsewhere (Prod). */
   val checkForUpdates: (() -> Unit)? = null,
   /** Recording engine; Android binds it to `DashcamService`, elsewhere it is an in-memory fake. */
   val dashcam: DashcamController = FakeDashcamController(),
@@ -69,11 +68,10 @@ class AppEnv(
 
   fun clipLibrary() = offloadHub?.library()
 
-  /** The first screen for the saved role: Android asks once, desktop is always a Companion. */
   /** A Client that already paired opens on Home every launch (zero-touch after the first QR). */
   fun hasDashcam(): Boolean = link.peers.value.any { it.kind == PeerKind.Dashcam }
 
-  fun startKey(role: AppRole?, sampleActive: Boolean): NavKey =
+  fun startKey(role: AppRole?, sampleActive: Boolean): AppRoute =
     when {
       platform.canBeDashcam && role == AppRole.Dashcam && prefs.dashReady -> Blackout
       platform.canBeDashcam && role == AppRole.Dashcam && prefs.onboardingCompleted -> DashcamHome
@@ -82,5 +80,10 @@ class AppEnv(
     }
 }
 
-/** Draws a live camera view and reports each decoded QR text. */
-typealias QrScanner = @Composable (modifier: Modifier, onText: (String) -> Unit) -> Unit
+/** Draws a live camera view and reports decoded QR text, or signals when no camera can open. */
+typealias QrScanner =
+  @Composable (
+    modifier: Modifier,
+    onText: (String) -> Unit,
+    onCameraUnavailable: () -> Unit,
+  ) -> Unit

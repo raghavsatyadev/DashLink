@@ -57,6 +57,7 @@ class SettingsActions(
   val onSyncNow: () -> Unit = {},
   val onPushApkUpdate: () -> Unit = {},
   val onReplayOnboarding: () -> Unit = {},
+  val onOemSurvival: (() -> Unit)? = null,
   val onDiagnostics: () -> Unit = {},
   val onAbout: () -> Unit = {},
   val onToggleHomeLauncher: (Boolean) -> Unit = {},
@@ -88,9 +89,14 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
           title = "Show live preview while driving on Android Auto",
           subtitle = "Turn off to show a dark status-only HUD while moving",
           trailing = {
-            EnergySwitch(checked = state.aaPreviewWhileDriving, onCheckedChange = actions.onAaPreviewWhileDriving)
+            EnergySwitch(checked = state.aaPreviewWhileDriving, onCheckedChange = null)
           },
-          onClick = { actions.onAaPreviewWhileDriving(!state.aaPreviewWhileDriving) },
+          modifier =
+            Modifier.toggleable(
+              value = state.aaPreviewWhileDriving,
+              role = Role.Switch,
+              onValueChange = actions.onAaPreviewWhileDriving,
+            ),
         )
       }
     }
@@ -132,6 +138,14 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
             subtitle = "Open Android's default home app picker",
             onClick = actions.onOpenHomeSettings,
           )
+          if (state.role == AppRole.Dashcam && actions.onOemSurvival != null) {
+            EnergyDivider(Modifier.padding(horizontal = 16.dp))
+            EnergyRow(
+              title = "Background & OEM survival",
+              subtitle = "Battery optimization and autostart checklist for this phone",
+              onClick = actions.onOemSurvival,
+            )
+          }
         }
       }
     }
@@ -172,14 +186,21 @@ fun SettingsScreen(state: SettingsState, actions: SettingsActions) {
         darkLabel = "Dark",
       )
     }
-    SectionHeader("Try it")
-    GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-      EnergyRow(
-        title = "Sample mode",
-        subtitle = "Fake dashcams and clips, so you can look around without a second phone",
-        trailing = { EnergySwitch(checked = state.sampleMode, onCheckedChange = actions.onSampleMode) },
-        onClick = { actions.onSampleMode(!state.sampleMode) },
-      )
+    if (isClientMode) {
+      SectionHeader("Try it")
+      GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
+        EnergyRow(
+          title = "Sample mode",
+          subtitle = "Fake dashcams and clips, so you can look around without a second phone",
+          trailing = { EnergySwitch(checked = state.sampleMode, onCheckedChange = null) },
+          modifier =
+            Modifier.toggleable(
+              value = state.sampleMode,
+              role = Role.Switch,
+              onValueChange = actions.onSampleMode,
+            ),
+        )
+      }
     }
     SectionHeader("Support & Diagnostics")
     GlassPanel(shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {

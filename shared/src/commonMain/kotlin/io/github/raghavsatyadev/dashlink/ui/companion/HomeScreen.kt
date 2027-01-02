@@ -1,8 +1,7 @@
-@file:Suppress("unused")
-
 package io.github.raghavsatyadev.dashlink.ui.companion
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,22 +24,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import io.github.raghavsatyadev.appkit.energy.AuroraShape
 import io.github.raghavsatyadev.appkit.energy.EnergyButton
 import io.github.raghavsatyadev.appkit.energy.EnergyHue
 import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
 import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
 import io.github.raghavsatyadev.appkit.energy.EnergyThemeToggleButton
-import io.github.raghavsatyadev.appkit.energy.aurora
-import io.github.raghavsatyadev.appkit.energy.rememberEnergyTime
-import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
-import io.github.raghavsatyadev.appkit.nav3.sharedContainer
+import io.github.raghavsatyadev.appkit.nav.DefaultCardCorner
+import io.github.raghavsatyadev.appkit.nav.sharedContainer
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
 import io.github.raghavsatyadev.dashlink.offload.OffloadState
 import io.github.raghavsatyadev.dashlink.sample.Clip
@@ -96,6 +93,7 @@ fun HomeScreen(
         onModeChange = onTheme,
         toLightLabel = "Switch to light theme",
         toDarkLabel = "Switch to dark theme",
+        modifier = Modifier.padding(end = 6.dp),
       )
       EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
         Icon(DashIcons.Settings, contentDescription = "Settings")
@@ -190,10 +188,8 @@ private fun PrimaryDashcamHeroCard(
       dashcam.state == RecordingState.Parked || dashcam.state == RecordingState.Overheated -> EnergyHue.Gold
       else -> EnergyHue.Coral
     }
-  val heroTime = rememberEnergyTime(dashcam.id, dashcam.state)
 
   InstrumentCard(
-    onClick = onOpen,
     shape = RoundedCornerShape(DefaultCardCorner),
     hue = heroHue,
     glow = { 0.50f },
@@ -203,7 +199,13 @@ private fun PrimaryDashcamHeroCard(
       Modifier.fillMaxWidth().padding(20.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+      Column(
+        modifier =
+          Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onOpen),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+      ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
           Box(Modifier.size(10.dp).clip(CircleShape).background(stateDot))
           Text(

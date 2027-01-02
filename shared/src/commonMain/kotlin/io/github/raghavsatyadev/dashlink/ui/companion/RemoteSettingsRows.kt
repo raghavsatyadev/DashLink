@@ -169,11 +169,11 @@ fun RemoteRowItem(row: RemoteRow, onEdit: (String, String) -> Unit, enabled: Boo
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
-        Text(row.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-        Text(row.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         EnergyTextField(
           value = draft,
           onValueChange = { draft = it.take(row.maxLength) },
+          label = row.title,
+          supportingText = row.hint,
           enabled = enabled,
           singleLine = true,
           modifier = Modifier.fillMaxWidth(),

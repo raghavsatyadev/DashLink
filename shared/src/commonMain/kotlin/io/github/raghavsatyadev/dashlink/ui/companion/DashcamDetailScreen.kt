@@ -27,7 +27,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
 import io.github.raghavsatyadev.appkit.energy.EnergySegmentedRow
-import io.github.raghavsatyadev.appkit.nav3.sharedContainer
+import io.github.raghavsatyadev.appkit.nav.sharedContainer
 import io.github.raghavsatyadev.dashlink.nav.DetailTab
 import io.github.raghavsatyadev.dashlink.nav.SettingsSection
 import io.github.raghavsatyadev.dashlink.sample.Clip

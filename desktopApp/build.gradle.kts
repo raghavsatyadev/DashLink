@@ -27,6 +27,7 @@ dependencies {
   implementation(appkit.bundles.lifecycle.mp)
   implementation(appkit.bundles.navigation.mp)
   implementation(appkit.navigationevent.compose)
+  implementation(appkit.filekit.dialogs)
   implementation(appkit.kotlinx.coroutines.swing)
   implementation(appkit.jna.platform)
   implementation(appkit.bundles.appkit.desktop)
@@ -46,7 +47,11 @@ compose.desktop {
       obfuscate.set(false)
       optimize.set(false)
     }
-    jvmArgs += listOf("-Ddashlink.variant=${if (isDevVariant) "dev" else "prod"}")
+    jvmArgs +=
+      listOf(
+        "-Ddashlink.variant=${if (isDevVariant) "dev" else "prod"}",
+        "-Ddashlink.version=${libs.versions.versionName.get()}",
+      )
     nativeDistributions {
       targetFormats(TargetFormat.Msi, TargetFormat.Exe, TargetFormat.Dmg, TargetFormat.Deb)
       packageName = if (isDevVariant) "DashLink [D]" else "DashLink"

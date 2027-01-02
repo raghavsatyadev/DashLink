@@ -45,7 +45,8 @@ fun DashScanPairScreen(
 ) {
   var pasted by remember { mutableStateOf("") }
   var manual by remember { mutableStateOf(false) }
-  val showPaste = scanner == null || manual
+  var cameraUnavailable by remember { mutableStateOf(false) }
+  val showPaste = scanner == null || manual || cameraUnavailable
   DashScaffold(
     title = "Pair with your phone",
     onBack = onBack,
@@ -78,12 +79,18 @@ fun DashScanPairScreen(
           ) {
             EnergyButton(onClick = onAllowCamera) { Text("Allow camera") }
           }
+        } else if (scanner != null && cameraUnavailable) {
+          InfoCard(
+            "Camera unavailable",
+            "No back camera available — paste the pairing link below.",
+            icon = DashIcons.Videocam,
+          )
         } else if (scanner != null) {
           Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(24.dp))) {
-            scanner(Modifier.matchParentSize(), onScanned)
+            scanner(Modifier.matchParentSize(), onScanned) { cameraUnavailable = true }
           }
         }
-        if (scanner != null) {
+        if (scanner != null && !cameraUnavailable) {
           EnergyGhostButton(onClick = { manual = !manual }) {
             Text(if (manual) "Hide pairing link" else "Enter pairing link manually")
           }
@@ -116,7 +123,7 @@ private fun DashScanPairDarkPreview() =
 @Composable
 private fun DashScanPairNoCameraPreview() =
   DashPreview(dark = false) {
-    DashScanPairScreen(DashPairStatus.Idle, { _, _ -> }, {}, {}, {}, cameraGranted = false)
+    DashScanPairScreen(DashPairStatus.Idle, { _, _, _ -> }, {}, {}, {}, cameraGranted = false)
   }
 
 @Preview

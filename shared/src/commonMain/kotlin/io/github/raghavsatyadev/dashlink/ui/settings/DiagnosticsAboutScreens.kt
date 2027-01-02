@@ -1,6 +1,8 @@
 package io.github.raghavsatyadev.dashlink.ui.settings
 
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -69,7 +71,12 @@ fun AboutScreen(
         )
       }
     }
-    Text("Recordings stay on your devices. No account, no cloud.")
+    Text(
+      "Recordings stay on your devices. No account, no cloud.",
+      style = MaterialTheme.typography.bodySmall,
+      color = MaterialTheme.colorScheme.onSurfaceVariant,
+      modifier = Modifier.padding(horizontal = 4.dp),
+    )
     RelatedAppsSection(
       apps =
         listOfNotNull(

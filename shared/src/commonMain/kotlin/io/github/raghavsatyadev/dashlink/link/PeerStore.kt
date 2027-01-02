@@ -3,6 +3,8 @@
 package io.github.raghavsatyadev.dashlink.link
 
 import io.github.raghavsatyadev.appkit.crypto.SecretStore
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.dashlink.offload.LibraryNames
 import kotlin.io.encoding.Base64
 import kotlin.jvm.Synchronized
@@ -214,9 +216,14 @@ class PeerStore(private val secrets: SecretStore, private val clock: () -> Long)
     }
     val raw = secrets.get(PEERS) ?: return PeerFile()
     return runCatching { withFolders(Base64.decode(raw).fromCbor<PeerFile>()) }
-      .getOrElse {
+      .getOrElse { err ->
         runCatching { secrets.put(PEERS_BACKUP, raw) }
-        println("DashLink PeerStore: pairing store could not be decoded; backed up raw blob")
+        DiagnosticsManager.log(
+          LogLevel.WARN,
+          "PeerStore",
+          "Pairing store could not be decoded; backed up raw blob",
+          err,
+        )
         _storeWarning.value = "Pairings couldn't be read. Pair again."
         PeerFile()
       }

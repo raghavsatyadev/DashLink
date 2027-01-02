@@ -85,7 +85,7 @@
     - {"action": "assert_ui_text", "value": "Start Driving / Blackout Mode"}
     - {"action": "assert_ui_text", "value": "Unpaired"}
   visual_expectations:
-    - "Scanner screen shows instructions and a square live camera preview"
+    - "Scanner screen shows instructions and a square live camera preview (or a camera-unavailable card with the pairing link paste field when the device has no back camera)"
     - "Back returns to Dashcam Home"
   forbidden_visuals:
     - "Blank white or black screen after launch"

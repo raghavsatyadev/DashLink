@@ -1,7 +1,5 @@
 package io.github.raghavsatyadev.dashlink
 
-import io.github.raghavsatyadev.dashlink.editor.Media3Exporter
-import io.github.raghavsatyadev.dashlink.offload.AndroidOffload
 import android.app.UiModeManager
 import android.content.Intent
 import android.net.Uri
@@ -18,10 +16,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.navigation3.runtime.NavKey
+import io.github.raghavsatyadev.dashlink.editor.Media3Exporter
+import io.github.raghavsatyadev.dashlink.nav.AppRoute
 import io.github.raghavsatyadev.dashlink.nav.DashScanPair
 import io.github.raghavsatyadev.dashlink.nav.Home
 import io.github.raghavsatyadev.dashlink.nav.OffloadQueue
+import io.github.raghavsatyadev.dashlink.offload.AndroidOffload
 import io.github.raghavsatyadev.dashlink.offload.OffloadWorker
 import io.github.raghavsatyadev.dashlink.pairing.AndroidLink
 import io.github.raghavsatyadev.dashlink.pairing.LinkPermissions
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
     dashSetup.refresh()
   }
   private val apkPusher = if (BuildConfig.SELF_UPDATE_ENABLED) AndroidApkPusher(this) { link.controller } else null
-  private val navChannel = Channel<NavKey>(Channel.BUFFERED)
+  private val navChannel = Channel<AppRoute>(Channel.BUFFERED)
   private val navRequests = navChannel.receiveAsFlow()
   private val repairHold =
     RepairHold(enabled = { (application as DashLinkApp).prefs.role.value == AppRole.Dashcam }) {
@@ -71,11 +71,14 @@ class MainActivity : ComponentActivity() {
         versionName = BuildConfig.VERSION_NAME,
         deviceVendor = OemSettingsIntents.detectedVendorLabel(),
         openAppSettings = ::openAppSettings,
+        updates = app.appUpdates,
         onFirstContent = { firstContent = true },
         dashcam = dashcam,
         dashSetup = dashSetup,
         link = link.controller,
-        qrScanner = { modifier, onText -> QrScannerView(modifier, onText) },
+        qrScanner = { modifier, onText, onCameraUnavailable ->
+          QrScannerView(modifier, onText, onCameraUnavailable)
+        },
         requestLinkPermissions = linkPermissions::request,
         offloadHub = AndroidOffload.get(this),
         exporter = Media3Exporter(this),

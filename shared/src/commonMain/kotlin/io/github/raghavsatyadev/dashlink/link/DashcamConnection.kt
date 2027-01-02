@@ -1,5 +1,7 @@
 package io.github.raghavsatyadev.dashlink.link
 
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.appkit.lan.AddressKeeper
 import io.github.raghavsatyadev.appkit.lan.LanDiscovery
 import io.github.raghavsatyadev.appkit.lan.find
@@ -124,7 +126,9 @@ class DashcamConnection(
         prev.close()
       } catch (e: CancellationException) {
         throw e
-      } catch (_: Throwable) {}
+      } catch (e: Exception) {
+        DiagnosticsManager.log(LogLevel.WARN, "DashcamConnection", "Failed closing session for $dashcamId", e)
+      }
     }
   }
 

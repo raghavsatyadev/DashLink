@@ -9,6 +9,9 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 import java.util.Locale
 import kotlin.io.encoding.Base64
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +23,14 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+
+/** Small non-secret key-value store for sync settings (credentials never go here). */
+interface SyncPrefsStore {
+  fun getString(key: String, default: String): String
+  fun putString(key: String, value: String)
+  fun getBoolean(key: String, default: Boolean): Boolean
+  fun putBoolean(key: String, value: Boolean)
+}
 
 internal data class SidecarFile(val kind: String, val file: File)
 
@@ -207,16 +218,77 @@ internal object SyncTelemetry {
       else -> null
     }
 
-  fun validateServerUrl(raw: String): String? {
+  /** Fast, non-blocking URI syntax and scheme check safe to call on the UI thread. */
+  fun validateServerUrlSyntax(raw: String): String? {
     val uri = runCatching { URI(raw) }.getOrNull() ?: return "Invalid server URL"
-    if (uri.scheme !in setOf("http", "https")) return "Server URL must start with http:// or https://"
-    val host = uri.host?.takeIf { it.isNotBlank() } ?: return "Server URL is missing a host"
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+    if (scheme !in setOf("http", "https")) return "Server URL must start with http:// or https://"
+    val host = uri.host?.trim('[', ']')?.takeIf { it.isNotBlank() } ?: return "Server URL is missing a host"
     if (uri.rawUserInfo != null) return "Do not put credentials in the URL; use the key/token field"
     if (uri.rawQuery != null || uri.rawFragment != null) return "Server URL cannot contain query parameters or fragments"
-    val addr = runCatching { InetAddress.getByName(host) }.getOrNull()
-    if (addr != null && (addr.isLinkLocalAddress || addr.isAnyLocalAddress || addr.isMulticastAddress)) {
+    if (scheme == "http" && looksLikeDisallowedLiteral(host)) {
       return "Disallowed server host ($host)"
     }
     return null
   }
+
+  /**
+   * Resolves all A/AAAA records off the Main Thread (`Dispatchers.IO`), rejecting cloud-metadata /
+   * link-local / unspecified / multicast hosts and requiring `https://` for any non-LAN,
+   * non-loopback, non-Tailscale host so API keys and passwords never travel in cleartext over WAN.
+   */
+  suspend fun validateServerUrlResolved(raw: String): String? {
+    validateServerUrlSyntax(raw)?.let { return it }
+    val uri = URI(raw)
+    val scheme = uri.scheme.lowercase(Locale.ROOT)
+    val host = uri.host.trim('[', ']')
+    val addrs =
+      withContext(Dispatchers.IO) {
+        try {
+          InetAddress.getAllByName(host)
+        } catch (e: CancellationException) {
+          throw e
+        } catch (_: Exception) {
+          emptyArray()
+        }
+      }
+    if (addrs.isEmpty()) {
+      if (scheme == "http" && !isLocalDomainSuffix(host)) {
+        return "Use https:// for public servers (http:// is only allowed on private LAN, loopback, or Tailscale)"
+      }
+      return "Could not resolve server host ($host)"
+    }
+    for (addr in addrs) {
+      if (addr.isLinkLocalAddress || addr.isAnyLocalAddress || addr.isMulticastAddress) {
+        return "Disallowed server host ($host)"
+      }
+      if (scheme == "http" && !isAllowedCleartextAddress(addr)) {
+        return "Use https:// for non-LAN servers (http:// is only allowed on private LAN, loopback, or Tailscale)"
+      }
+    }
+    return null
+  }
+
+  private fun isAllowedCleartextAddress(addr: InetAddress): Boolean {
+    if (addr.isLoopbackAddress || addr.isSiteLocalAddress) return true
+    val b = addr.address
+    // Tailscale / RFC 6598 CGNAT: 100.64.0.0/10
+    if (b.size == 4 && (b[0].toInt() and 0xFF) == 100 && ((b[1].toInt() and 0xFF) in 64..127)) {
+      return true
+    }
+    // IPv6 Unique Local Address (ULA): fc00::/7
+    if (b.size == 16 && ((b[0].toInt() and 0xFE) == 0xFC)) {
+      return true
+    }
+    return false
+  }
+
+  private fun isLocalDomainSuffix(host: String): Boolean =
+    host.equals("localhost", ignoreCase = true) ||
+      host.endsWith(".local", ignoreCase = true) ||
+      host.endsWith(".home.arpa", ignoreCase = true) ||
+      host.endsWith(".ts.net", ignoreCase = true)
+
+  private fun looksLikeDisallowedLiteral(host: String): Boolean =
+    host == "0.0.0.0" || host == "::" || host.startsWith("169.254.") || host.startsWith("fe80:", ignoreCase = true)
 }

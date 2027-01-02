@@ -1,5 +1,3 @@
-@file:Suppress("unused")
-
 package io.github.raghavsatyadev.dashlink.ui.companion
 
 import androidx.compose.animation.core.animateFloatAsState
@@ -35,7 +33,7 @@ import io.github.raghavsatyadev.appkit.energy.EnergyGhostButton
 import io.github.raghavsatyadev.appkit.energy.EnergyHue
 import io.github.raghavsatyadev.appkit.motion.AppMotion
 import io.github.raghavsatyadev.appkit.motion.animationsEnabled
-import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
+import io.github.raghavsatyadev.appkit.nav.DefaultCardCorner
 import io.github.raghavsatyadev.appkit.onboarding.DeviceLinkGraphic
 import io.github.raghavsatyadev.dashlink.offload.OffloadState
 import io.github.raghavsatyadev.dashlink.sample.Clip
@@ -43,9 +41,7 @@ import io.github.raghavsatyadev.dashlink.sample.ClipKind
 import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashProgress
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
-import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
 import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
-import io.github.raghavsatyadev.dashlink.ui.common.recRedText
 import io.github.raghavsatyadev.dashlink.ui.common.tnum
 
 @Composable

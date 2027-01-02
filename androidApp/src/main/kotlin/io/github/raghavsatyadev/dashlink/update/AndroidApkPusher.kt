@@ -10,9 +10,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.lifecycleScope
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
 import java.io.File
 import java.io.FileOutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -103,8 +106,11 @@ class AndroidApkPusher(
           _state.value = ApkPushState(busy = true, progress = pct, message = "Sending APK to $name… ${(pct * 100).toInt()}%")
         }
         _state.value = ApkPushState(busy = false, progress = 1f, message = "Update sent and installed on $name")
-      } catch (t: Throwable) {
-        _state.value = ApkPushState(busy = false, message = t.message ?: "Failed to push APK update")
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        DiagnosticsManager.log(LogLevel.WARN, "AndroidApkPusher", "Failed to push APK update", e)
+        _state.value = ApkPushState(busy = false, message = e.message ?: "Failed to push APK update")
       } finally {
         temp.delete()
       }

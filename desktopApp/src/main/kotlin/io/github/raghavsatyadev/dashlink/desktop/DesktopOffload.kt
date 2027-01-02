@@ -1,5 +1,7 @@
 package io.github.raghavsatyadev.dashlink.desktop
 
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.dashlink.link.LinkState
 import io.github.raghavsatyadev.dashlink.link.LinkTransport
 import io.github.raghavsatyadev.dashlink.link.PeerKind
@@ -28,7 +30,9 @@ fun desktopOffload(link: DashLinkController, dev: Boolean, notify: (String, Stri
   val scope =
     CoroutineScope(
       SupervisorJob() + Dispatchers.IO +
-        CoroutineExceptionHandler { _, t -> System.err.println("DashLink offload failed: $t") },
+        CoroutineExceptionHandler { _, t ->
+          DiagnosticsManager.log(LogLevel.ERROR, "DesktopOffload", "DashLink offload task failed", t)
+        },
     )
   val hub =
     OffloadHub(

@@ -36,7 +36,6 @@ kotlin {
       implementation(libs.nucleus.media.player)
       implementation(appkit.bundles.compose.mp)
       implementation(appkit.bundles.lifecycle.mp)
-      implementation(appkit.bundles.navigation.mp)
       implementation(appkit.navigationevent.compose)
       implementation(appkit.bundles.kotlin)
       implementation(appkit.kotlinx.collections.immutable)
@@ -55,11 +54,12 @@ kotlin {
       api(appkit.ktor.client.core)
       api(appkit.ktor.client.websockets)
       api(libs.ktor.client.cio)
-      // AppKit: theme (ExpressiveAppTheme + theme reveal), shared UI + Nav3 helpers, diagnostics and
-      // sample mode. api so the app modules can initialize and host them.
+      // AppKit: theme (ExpressiveAppTheme + theme reveal), shared UI + ui-nav helpers, updater UI/core,
+      // diagnostics and sample mode. api so the app modules can initialize and host them.
       api(appkit.bundles.appkit.theme)
       api(appkit.bundles.appkit.ui)
       api(appkit.bundles.appkit.energy)
+      api(appkit.bundles.appkit.updater.play.clean)
       api(appkit.bundles.appkit.diagnostics)
       api(appkit.appkit.sample.mode)
       api(appkit.appkit.onboarding)
@@ -68,15 +68,15 @@ kotlin {
       implementation(appkit.androidx.activity.compose)
       implementation(appkit.androidx.core.ktx)
       implementation(appkit.kotlinx.coroutines.android)
-      // Navigation 3 1.3 (deferred predictive back) and Compose Animation 1.14 (SeekToTarget shared
-      // bounds) on Android only; desktop stays on the JetBrains 1.2 port from commonMain.
-      implementation(appkit.bundles.navigation)
-      implementation(appkit.lifecycle.viewmodel.navigation3)
+      // Pure Android Jetpack Compose Navigation 2.10.2 (SeekableTransitionState predictive back).
+      implementation(appkit.androidx.navigation.compose)
       implementation(appkit.androidx.compose.animation)
       implementation(appkit.cryptography.provider.jdk)
     }
     val desktopMain by getting {
       dependencies {
+        // Non-Android CMP Navigation scoped strictly to desktopMain.
+        implementation(appkit.navigation.compose.mp)
         implementation(appkit.kotlinx.coroutines.swing)
         implementation(appkit.cryptography.provider.jdk)
       }

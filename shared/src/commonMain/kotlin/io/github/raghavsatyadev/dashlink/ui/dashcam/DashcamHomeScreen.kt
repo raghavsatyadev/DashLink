@@ -24,15 +24,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import io.github.raghavsatyadev.appkit.energy.AuroraShape
 import io.github.raghavsatyadev.appkit.energy.EnergyButton
 import io.github.raghavsatyadev.appkit.energy.EnergyHue
 import io.github.raghavsatyadev.appkit.energy.EnergyIconButton
 import io.github.raghavsatyadev.appkit.energy.EnergySecondaryButton
 import io.github.raghavsatyadev.appkit.energy.EnergyThemeToggleButton
-import io.github.raghavsatyadev.appkit.energy.aurora
-import io.github.raghavsatyadev.appkit.energy.rememberEnergyTime
-import io.github.raghavsatyadev.appkit.nav3.DefaultCardCorner
+import io.github.raghavsatyadev.appkit.nav.DefaultCardCorner
 import io.github.raghavsatyadev.appkit.theme.AppThemeMode
 import io.github.raghavsatyadev.dashlink.recording.DashcamState
 import io.github.raghavsatyadev.dashlink.recording.RecordingStatus
@@ -88,7 +85,6 @@ fun DashcamHomeScreen(
       status.state == DashcamState.PAUSED_THERMAL -> EnergyHue.Gold
       else -> EnergyHue.Coral
     }
-  val heroTime = rememberEnergyTime(status.state)
 
   DashScaffold(
     title = "DashLink",
@@ -97,13 +93,16 @@ fun DashcamHomeScreen(
     stageHue = heroHue,
     actions = {
       if (showLauncherExit) {
-        EnergyIconButton(onClick = onOpenDefaultLauncher) { Icon(DashIcons.Home, contentDescription = "Phone home") }
+        EnergyIconButton(onClick = onOpenDefaultLauncher, modifier = Modifier.padding(end = 6.dp)) {
+          Icon(DashIcons.Home, contentDescription = "Phone home")
+        }
       }
       EnergyThemeToggleButton(
         mode = theme,
         onModeChange = onTheme,
         toLightLabel = "Switch to light theme",
         toDarkLabel = "Switch to dark theme",
+        modifier = Modifier.padding(end = 6.dp),
       )
       EnergyIconButton(onClick = onSettings, modifier = Modifier.padding(end = 8.dp)) {
         Icon(DashIcons.Settings, contentDescription = "Settings")

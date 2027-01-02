@@ -2,10 +2,11 @@
 # top of Compose's default rules. Unlike R8 it does not read the libraries' own rules, so libraries
 # that load classes by name, through ServiceLoader or from native code are kept whole.
 
-# --- Our code: kotlinx.serialization and Nav3 saved state reach parts of it by name. ---
+# --- Our code: kotlinx.serialization and Navigation saved state reach parts of it by name. ---
 -keep class io.github.raghavsatyadev.dashlink.** { *; }
 # AppKit (diagnostics, settings, desktop window/tray): JNA Win32 structures and callbacks by reflection.
 -keep class io.github.raghavsatyadev.appkit.** { *; }
+-keep class io.github.vinceglb.filekit.** { *; }
 
 # --- Native code calls back into these. JNA maps interfaces to DLL functions by reflection. ---
 -keep class com.sun.jna.** { *; }
@@ -20,7 +21,7 @@
 
 # --- What finds ViewModels, navigation entries and settings by reflection. ---
 -keep class androidx.lifecycle.** { *; }
--keep class androidx.navigation3.** { *; }
+-keep class androidx.navigation.** { *; }
 -keep class androidx.navigationevent.** { *; }
 -keep class androidx.savedstate.** { *; }
 -keep class com.russhwolf.settings.** { *; }

@@ -1,6 +1,8 @@
 package io.github.raghavsatyadev.dashlink.desktop
 
 import io.github.raghavsatyadev.appkit.crypto.SecretStores
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.dashlink.offload.OffloadHub
 import io.github.raghavsatyadev.dashlink.pairing.DashLinkController
 import io.github.raghavsatyadev.dashlink.sync.SelfHostedSyncEngine
@@ -37,7 +39,9 @@ fun desktopSync(
   val scope =
     CoroutineScope(
       SupervisorJob() + Dispatchers.IO +
-        CoroutineExceptionHandler { _, t -> System.err.println("DashLink sync failed: $t") },
+        CoroutineExceptionHandler { _, t ->
+          DiagnosticsManager.log(LogLevel.ERROR, "DesktopSync", "DashLink sync task failed", t)
+        },
     )
   val engine =
     SelfHostedSyncEngine(

@@ -1,6 +1,8 @@
 package io.github.raghavsatyadev.dashlink.desktop
 
 import io.github.raghavsatyadev.appkit.crypto.SecretStores
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.appkit.lan.JvmMdnsProbe
 import io.github.raghavsatyadev.dashlink.pairing.DashLinkController
 import java.io.File
@@ -21,7 +23,9 @@ fun desktopLink(dataDir: File, dev: Boolean): DashLinkController {
     scope =
       CoroutineScope(
         SupervisorJob() + Dispatchers.Default +
-          CoroutineExceptionHandler { _, t -> System.err.println("DashLink link task failed: $t") },
+          CoroutineExceptionHandler { _, t ->
+            DiagnosticsManager.log(LogLevel.ERROR, "DesktopLink", "DashLink link task failed", t)
+          },
       ),
     clock = System::currentTimeMillis,
     deviceName = ::hostName,

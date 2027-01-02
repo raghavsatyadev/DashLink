@@ -161,7 +161,6 @@ dependencies {
   implementation(appkit.androidx.splashscreen)
   implementation(appkit.bundles.compose.mp)
   implementation(appkit.bundles.lifecycle.mp)
-  implementation(appkit.bundles.navigation.mp)
   implementation(appkit.navigationevent.compose)
   implementation(appkit.kotlinx.coroutines.android)
   // Phase 2 recording engine: CameraX capture, fMP4 muxer, LifecycleService, Room 3 segment index.

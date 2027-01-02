@@ -14,8 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -27,7 +25,6 @@ import io.github.raghavsatyadev.dashlink.editor.ExportState
 import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.FacePack
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
-import io.github.raghavsatyadev.dashlink.ui.editor.FaceScan
 import io.github.raghavsatyadev.dashlink.offload.LibraryNames
 import io.github.raghavsatyadev.dashlink.offload.LocalClip
 import io.github.raghavsatyadev.dashlink.offload.formatLocalTime
@@ -42,6 +39,7 @@ import io.github.raghavsatyadev.dashlink.ui.companion.StorageSummary
 import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorRoute
 import io.github.raghavsatyadev.dashlink.ui.editor.ClipEditorState
 import io.github.raghavsatyadev.dashlink.ui.editor.FaceActions
+import io.github.raghavsatyadev.dashlink.ui.editor.FaceScan
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,108 +124,110 @@ private sealed interface ClipLookup {
   data object Missing : ClipLookup
 }
 
-/** Player, editor and offload queue. Real Dashcams read the local clip library; sample ones use SampleData. */
-fun EntryProviderScope<NavKey>.clipEntries(nav: AppNav, env: AppEnv) {
-  entry<ClipPlayer> { key ->
-    var position by rememberSaveable { mutableStateOf(0f) }
-    var telemetry by rememberSaveable { mutableStateOf(false) }
-    when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
-      ClipLookup.Loading -> DashScaffold(title = "Clip", onBack = nav::back) {}
-      ClipLookup.Missing ->
-        MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
-      is ClipLookup.Found ->
-        ClipPlayerRoute(
-          lookup.clip,
-          telemetry,
-          onTelemetry = { telemetry = it },
-          position = position,
-          onSeek = { position = it },
-          onEdit = { nav.open(ClipEditor(key.dashcamId, key.segmentId)) },
-          onBack = nav::back,
-        )
-    }
+@Composable
+internal fun ClipPlayerEntry(key: ClipPlayer, nav: AppNav, env: AppEnv) {
+  var position by rememberSaveable { mutableStateOf(0f) }
+  var telemetry by rememberSaveable { mutableStateOf(false) }
+  when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
+    ClipLookup.Loading -> DashScaffold(title = "Clip", onBack = nav::back) {}
+    ClipLookup.Missing ->
+      MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
+    is ClipLookup.Found ->
+      ClipPlayerRoute(
+        lookup.clip,
+        telemetry,
+        onTelemetry = { telemetry = it },
+        position = position,
+        onSeek = { position = it },
+        onEdit = { nav.open(ClipEditor(key.dashcamId, key.segmentId)) },
+        onBack = nav::back,
+      )
   }
-  entry<ClipEditor> { key ->
-    when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
-      ClipLookup.Loading -> DashScaffold(title = "Edit a copy", onBack = nav::back) {}
-      ClipLookup.Missing ->
-        MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
-      is ClipLookup.Found -> {
-        val clip = lookup.clip
-        val local = lookup.local
-        val vm = viewModel(key = "editor:${key.dashcamId}:${key.segmentId}") { ClipEditorViewModel(clip.durationSec * 1000L) }
-        val state = vm.state
-        val exporter = env.exporter
-        val detector = env.faceDetector
-        LaunchedEffect(vm, detector) { detector?.let { vm.syncFacePack(it.pack) } }
-        var confirmCancel by remember { mutableStateOf(false) }
-        val exporting = state.export is ExportState.Running
-        if (LocalNavigationEventDispatcherOwner.current != null) {
-          NavigationBackHandler(
-            state = rememberNavigationEventState(NavigationEventInfo.None),
-            isBackEnabled = exporting,
-            onBackCompleted = { confirmCancel = true },
-          )
-        }
-        val requestBack = {
-          if (exporting) confirmCancel = true else nav.back()
-        }
-        val reason =
-          when {
-            local == null -> "Download this clip before editing it. Sample clips can't be exported."
-            exporter == null -> "Export isn't available on this device."
-            else -> exporter.unavailableReason()
-          }
-        ClipEditorRoute(
-          clip,
-          state,
-          reason,
-          onSaveCopy = {
-            if (local != null && exporter != null) vm.startExport(local, exporter)
-          },
-          onBack = requestBack,
-          faces =
-            if (detector != null && local != null) {
-              FaceActions({ vm.findFaces(local, detector) }, vm::cancelFindFaces, { vm.removeFacePack(detector.pack) })
-            } else null,
+}
+
+@Composable
+internal fun ClipEditorEntry(key: ClipEditor, nav: AppNav, env: AppEnv) {
+  when (val lookup = rememberClipLookup(env, key.dashcamId, key.segmentId)) {
+    ClipLookup.Loading -> DashScaffold(title = "Edit a copy", onBack = nav::back) {}
+    ClipLookup.Missing ->
+      MissingResourceScreen("Clip unavailable", "This clip is no longer on this device.", onBack = nav::back)
+    is ClipLookup.Found -> {
+      val clip = lookup.clip
+      val local = lookup.local
+      val vm = viewModel(key = "editor:${key.dashcamId}:${key.segmentId}") { ClipEditorViewModel(clip.durationSec * 1000L) }
+      val state = vm.state
+      val exporter = env.exporter
+      val detector = env.faceDetector
+      LaunchedEffect(vm, detector) { detector?.let { vm.syncFacePack(it.pack) } }
+      var confirmCancel by remember { mutableStateOf(false) }
+      val exporting = state.export is ExportState.Running
+      if (LocalNavigationEventDispatcherOwner.current != null) {
+        NavigationBackHandler(
+          state = rememberNavigationEventState(NavigationEventInfo.None),
+          isBackEnabled = exporting,
+          onBackCompleted = { confirmCancel = true },
         )
-        if (confirmCancel) {
-          EnergyDialog(
-            onDismissRequest = { confirmCancel = false },
-            title = { Text("Stop saving this copy?") },
-            text = { Text("The copy being saved will be cancelled.") },
-            confirmButton = {
-              EnergyButton(
-                onClick = {
-                  confirmCancel = false
-                  vm.cancelExport()
-                  nav.back()
-                }
-              ) {
-                Text("Stop")
-              }
-            },
-            dismissButton = { EnergyGhostButton(onClick = { confirmCancel = false }) { Text("Keep saving") } },
-          )
+      }
+      val requestBack = {
+        if (exporting) confirmCancel = true else nav.back()
+      }
+      val reason =
+        when {
+          local == null -> "Download this clip before editing it. Sample clips can't be exported."
+          exporter == null -> "Export isn't available on this device."
+          else -> exporter.unavailableReason()
         }
+      ClipEditorRoute(
+        clip,
+        state,
+        reason,
+        onSaveCopy = {
+          if (local != null && exporter != null) vm.startExport(local, exporter)
+        },
+        onBack = requestBack,
+        faces =
+          if (detector != null && local != null) {
+            FaceActions({ vm.findFaces(local, detector) }, vm::cancelFindFaces, { vm.removeFacePack(detector.pack) })
+          } else null,
+      )
+      if (confirmCancel) {
+        EnergyDialog(
+          onDismissRequest = { confirmCancel = false },
+          title = { Text("Stop saving this copy?") },
+          text = { Text("The copy being saved will be cancelled.") },
+          confirmButton = {
+            EnergyButton(
+              onClick = {
+                confirmCancel = false
+                vm.cancelExport()
+                nav.back()
+              }
+            ) {
+              Text("Stop")
+            }
+          },
+          dismissButton = { EnergyGhostButton(onClick = { confirmCancel = false }) { Text("Keep saving") } },
+        )
       }
     }
   }
-  entry<OffloadQueue> { key ->
-    val dashcam = dashcamForOrNull(env, key.dashcamId)
-    val offload = env.offloadFor(key.dashcamId)
-    val state by offload.state.collectAsState()
-    val keepLocked by offload.keepLocked.collectAsState()
-    OffloadQueueScreen(
-      state = state,
-      keepLocked = keepLocked,
-      onKeepLocked = offload::setKeepLocked,
-      onStartAll = offload::startAll,
-      onPause = offload::pause,
-      onBack = nav::back,
-      dashcamName = dashcam?.name,
-    )
-  }
+}
+
+@Composable
+internal fun OffloadQueueEntry(key: OffloadQueue, nav: AppNav, env: AppEnv) {
+  val dashcam = dashcamForOrNull(env, key.dashcamId)
+  val offload = env.offloadFor(key.dashcamId)
+  val state by offload.state.collectAsState()
+  val keepLocked by offload.keepLocked.collectAsState()
+  OffloadQueueScreen(
+    state = state,
+    keepLocked = keepLocked,
+    onKeepLocked = offload::setKeepLocked,
+    onStartAll = offload::startAll,
+    onPause = offload::pause,
+    onBack = nav::back,
+    dashcamName = dashcam?.name,
+  )
 }
 
 /** Clips for the detail screen: SampleData for sample Dashcams, otherwise what is in the library. */

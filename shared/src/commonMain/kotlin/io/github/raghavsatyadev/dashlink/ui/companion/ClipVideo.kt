@@ -20,6 +20,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import dev.nucleusframework.mediaplayer.InitialPlayerState
 import dev.nucleusframework.mediaplayer.SubtitleTrack
@@ -100,8 +103,12 @@ fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbac
     EnergyIconButton(onClick = { if (player?.isPlaying == true) player.pause() else player?.play() }, enabled = player != null) {
       Icon(if (player?.isPlaying == true) DashIcons.Pause else DashIcons.Play, contentDescription = if (player?.isPlaying == true) "Pause" else "Play")
     }
+    val currentFraction = (player?.let { it.sliderPos / 1000f } ?: fallbackPosition).coerceIn(0f, 1f)
+    val posSummary =
+      player?.let { "${it.positionText} of ${it.durationText}" }
+        ?: "${(currentFraction * 100f).toInt()} percent"
     EnergySlider(
-      value = player?.let { it.sliderPos / 1000f } ?: fallbackPosition,
+      value = currentFraction,
       onValueChange = { v ->
         if (player == null) onFallbackSeek(v)
         else {
@@ -115,8 +122,12 @@ fun PlayerControls(player: VideoPlayerState?, fallbackPosition: Float, onFallbac
           it.seekTo(it.sliderPos)
         }
       },
-      height = 36.dp,
-      modifier = Modifier.weight(1f),
+      height = 48.dp,
+      modifier =
+        Modifier.weight(1f).semantics {
+          contentDescription = "Playback position"
+          stateDescription = posSummary
+        },
     )
     if (player != null) Text("${player.positionText} / ${player.durationText}", style = MaterialTheme.typography.labelMedium.tnum())
   }

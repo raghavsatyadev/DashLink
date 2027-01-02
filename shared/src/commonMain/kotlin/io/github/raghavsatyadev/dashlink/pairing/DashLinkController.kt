@@ -1,6 +1,8 @@
 package io.github.raghavsatyadev.dashlink.pairing
 
 import io.github.raghavsatyadev.appkit.crypto.SecretStore
+import io.github.raghavsatyadev.appkit.diagnostics.DiagnosticsManager
+import io.github.raghavsatyadev.appkit.diagnostics.LogLevel
 import io.github.raghavsatyadev.appkit.lan.LanDiscovery
 import io.github.raghavsatyadev.dashlink.link.ClientLink
 import io.github.raghavsatyadev.dashlink.link.ClientLinkManager
@@ -216,7 +218,10 @@ class DashLinkController(
         session.close()
         manager.kick(record.id)
         _client.value = ClientPairStatus.Done(record)
-      } catch (e: Throwable) {
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        DiagnosticsManager.log(LogLevel.WARN, "DashLink", "Enroll invite redeem failed", e)
         _client.value = ClientPairStatus.Failed((e as? LinkException)?.message ?: "Couldn't join the dashcam")
       }
     }
@@ -232,7 +237,9 @@ class DashLinkController(
           ensureDashcamReady?.invoke()
         } catch (e: CancellationException) {
           throw e
-        } catch (_: Throwable) {}
+        } catch (e: Exception) {
+          DiagnosticsManager.log(LogLevel.WARN, "DashLink", "Dashcam link pre-start failed before QR pairing", e)
+        }
         val client =
           dashcamPairing.pair(invite, onSas = { sas, name ->
             _dash.value = DashPairStatus.ConfirmSas(sas, name)
@@ -242,8 +249,9 @@ class DashLinkController(
         _dash.value = DashPairStatus.Done(client)
         announcer.confirmTone()
         announcer.say("Paired with ${client.name}.")
-      } catch (e: Throwable) {
-        if (e is CancellationException) throw e
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
         val reason = (e as? LinkException)?.message ?: "Pairing failed. Show a new code on the other device."
         _dash.value = DashPairStatus.Failed(reason)
         announcer.errorTone()

@@ -21,21 +21,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.rememberNavBackStack
 import io.github.raghavsatyadev.appkit.diagnostics.ui.DiagnosticsHost
 import io.github.raghavsatyadev.appkit.sample.InMemorySampleMode
 import io.github.raghavsatyadev.appkit.sample.SampleModeBanner
+import io.github.raghavsatyadev.appkit.updater.AppUpdates
+import io.github.raghavsatyadev.appkit.updater.NoOpAppUpdates
+import io.github.raghavsatyadev.appkit.updater.ui.UpdateDialog
 import io.github.raghavsatyadev.dashlink.editor.FaceDetector
 import io.github.raghavsatyadev.dashlink.editor.VideoExporter
 import io.github.raghavsatyadev.dashlink.nav.AppEnv
-import io.github.raghavsatyadev.dashlink.nav.AppNav
 import io.github.raghavsatyadev.dashlink.nav.AppNavDisplay
+import io.github.raghavsatyadev.dashlink.nav.AppRoute
 import io.github.raghavsatyadev.dashlink.nav.Blackout
 import io.github.raghavsatyadev.dashlink.nav.Home
-import io.github.raghavsatyadev.dashlink.nav.NavConfig
 import io.github.raghavsatyadev.dashlink.nav.Onboarding
 import io.github.raghavsatyadev.dashlink.nav.QrScanner
+import io.github.raghavsatyadev.dashlink.nav.rememberAppNav
 import io.github.raghavsatyadev.dashlink.offload.OffloadHubController
 import io.github.raghavsatyadev.dashlink.pairing.FakeLinkController
 import io.github.raghavsatyadev.dashlink.pairing.LinkController
@@ -52,7 +53,7 @@ import kotlinx.coroutines.launch
 
 /**
  * Root for both apps. [env] carries platform hooks; theme and role live in [AppPrefs]. Sample mode
- * persists across launches and shows a banner with an exit while it is on.
+ * persists across launches and shows a banner with an exit while viewing Companion screens.
  */
 @Composable
 fun App(
@@ -61,7 +62,8 @@ fun App(
   versionName: String,
   deviceVendor: String = "",
   openAppSettings: () -> Unit = {},
-  checkForUpdates: (() -> Unit)? = null,
+  updates: AppUpdates = NoOpAppUpdates(versionName),
+  checkForUpdates: (() -> Unit)? = if (updates.isEnabled) ({ updates.check(manual = true) }) else null,
   onFirstContent: () -> Unit = {},
   dashcam: DashcamController? = null,
   dashSetup: DashSetupController? = null,
@@ -74,7 +76,7 @@ fun App(
   apkPush: ApkPushController? = null,
   faceDetector: FaceDetector? = null,
   /** Screens the platform wants opened (e.g. the Volume-Down re-pair gesture). */
-  navRequests: Flow<NavKey>? = null,
+  navRequests: Flow<AppRoute>? = null,
   wrapTheme: Boolean = true,
 ) {
   val sample =
@@ -86,7 +88,7 @@ fun App(
       )
     }
   val env =
-    remember(platform, prefs, sample) {
+    remember(platform, prefs, sample, checkForUpdates) {
       AppEnv(
         platform,
         prefs,
@@ -108,19 +110,25 @@ fun App(
       )
     }
   val theme by prefs.theme.collectAsState()
+  val role by prefs.role.collectAsState()
   val sampleActive by sample.active.collectAsState()
-  val backStack = rememberNavBackStack(NavConfig, env.startKey(prefs.role.value, sample.active.value))
-  val nav = remember(backStack) { AppNav(backStack) }
+  val startRoute = remember(env) { env.startKey(prefs.role.value, sample.active.value) }
+  val nav = rememberAppNav()
   val scope = rememberCoroutineScope()
-  LaunchedEffect(navRequests) { navRequests?.collect { key -> if (nav.current != key) nav.open(key) } }
+  LaunchedEffect(navRequests) {
+    navRequests?.collect { route ->
+      if (!nav.isCurrentNow(route::class)) nav.open(route)
+    }
+  }
 
   val body: @Composable () -> Unit = {
     Surface(Modifier.fillMaxSize()) {
       Column(Modifier.fillMaxSize()) {
-        // The setup guide shows sample mode on its own card, and a banner there would shift the page.
-        val inSetup = nav.backStack.any { it is Onboarding }
-        // Blackout stays pure black; the banner takes the status-bar inset so the top bar below doesn't.
-        val banner = sampleActive && !inSetup && nav.current != Blackout
+        // The setup guide shows sample mode on its own card, and Dashcam screens show real sensor state only.
+        val inSetup = nav.hasRouteInStack(Onboarding::class)
+        val isBlackout = nav.isCurrent(Blackout::class)
+        val isDashcamRole = platform.canBeDashcam && role == AppRole.Dashcam
+        val banner = sampleActive && !isDashcamRole && !inSetup && !isBlackout
         if (banner) {
           SampleModeBanner(
             // The colour runs edge to edge; the text stays clear of a landscape camera cutout.
@@ -141,7 +149,10 @@ fun App(
         }
         val content = if (banner) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier
         Box(Modifier.weight(1f).then(content)) {
-          AppNavDisplay(nav, env)
+          AppNavDisplay(nav, env, startRoute)
+          if (!isBlackout) {
+            UpdateDialog(updates = updates)
+          }
           DiagnosticsHost()
         }
       }

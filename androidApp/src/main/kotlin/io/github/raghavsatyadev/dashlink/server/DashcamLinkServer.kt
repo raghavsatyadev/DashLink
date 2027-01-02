@@ -165,7 +165,7 @@ class DashcamLinkServer(
   }
 
   private fun build(port: Int) =
-    embeddedServer(ServerCIO, port = port, host = "0.0.0.0") {
+    embeddedServer(ServerCIO, port = port, host = "0.0.0.0", watchPaths = emptyList()) {
       install(ServerWebSockets) {
         pingPeriod = 15.seconds
         timeout = 45.seconds

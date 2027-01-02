@@ -40,11 +40,10 @@ import io.github.raghavsatyadev.dashlink.ui.common.DashIcons
 import io.github.raghavsatyadev.dashlink.ui.common.DashPreview
 import io.github.raghavsatyadev.dashlink.ui.common.DashScaffold
 import io.github.raghavsatyadev.dashlink.ui.common.InstrumentCard
-import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
 import io.github.raghavsatyadev.dashlink.ui.common.SectionHeader
 import io.github.raghavsatyadev.dashlink.ui.common.StatusPill
-import io.github.raghavsatyadev.dashlink.ui.common.StepProgress
 import io.github.raghavsatyadev.dashlink.ui.common.instrumentAmber
+import io.github.raghavsatyadev.dashlink.ui.common.nominalEmerald
 
 @Composable
 fun DashOemSurvivalScreen(
@@ -53,7 +52,6 @@ fun DashOemSurvivalScreen(
   onRequestBatteryUnrestricted: () -> Unit,
   onOpenOemSettings: () -> Unit,
   onOpenAppSettings: () -> Unit,
-  onNext: () -> Unit,
   onBack: () -> Unit,
 ) {
   val detected = remember(vendor) { OemBrand.detect(vendor) }
@@ -72,8 +70,8 @@ fun DashOemSurvivalScreen(
           ActionBar(
             primary = "Allow unrestricted",
             onPrimary = onRequestBatteryUnrestricted,
-            secondary = "Continue",
-            onSecondary = onNext,
+            secondary = "Done",
+            onSecondary = onBack,
           )
         selected.hasOemAutostart && !openedOemSettings ->
           ActionBar(
@@ -82,21 +80,19 @@ fun DashOemSurvivalScreen(
               openedOemSettings = true
               onOpenOemSettings()
             },
-            secondary = "Continue",
-            onSecondary = onNext,
+            secondary = "Done",
+            onSecondary = onBack,
           )
         else ->
           ActionBar(
-            primary = "Continue",
-            onPrimary = onNext,
+            primary = "Done",
+            onPrimary = onBack,
             secondary = "App settings",
             onSecondary = onOpenAppSettings,
           )
       }
     },
   ) {
-    StepProgress(2, DASH_SETUP_STEPS)
-
     BatteryStatusCard(
       unrestricted = batteryUnrestricted,
       onFix = onRequestBatteryUnrestricted,
@@ -155,12 +151,12 @@ fun DashOemSurvivalScreen(
 @Preview
 @Composable
 private fun DashOemSurvivalRestrictedLightPreview() =
-  DashPreview(dark = false) { DashOemSurvivalScreen("Xiaomi (POCO)", false, {}, {}, {}, {}, {}) }
+  DashPreview(dark = false) { DashOemSurvivalScreen("Xiaomi (POCO)", false, {}, {}, {}, {}) }
 
 @Preview
 @Composable
 private fun DashOemSurvivalUnrestrictedDarkPreview() =
-  DashPreview(dark = true) { DashOemSurvivalScreen("Samsung", true, {}, {}, {}, {}, {}) }
+  DashPreview(dark = true) { DashOemSurvivalScreen("Samsung", true, {}, {}, {}, {}) }
 
 @Composable
 private fun BatteryStatusCard(unrestricted: Boolean, onFix: () -> Unit) {
@@ -251,7 +247,7 @@ private fun OemStepCard(number: Int, step: OemStep, checked: Boolean, onToggle: 
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
       }
-      EnergyCheckbox(checked = checked, onCheckedChange = { onToggle() })
+      EnergyCheckbox(checked = checked, onCheckedChange = null)
     }
   }
 }

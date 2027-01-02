@@ -51,8 +51,11 @@ fun main() {
   val visible = MutableStateFlow(true)
   val dataDir = File(System.getProperty("user.home"), if (dev) ".dashlink-dev" else ".dashlink")
   if (!SingleInstance(File(dataDir, "instance")).acquire(onShow = { visible.value = true })) exitProcess(0)
-  // jpackage sets the version in the installed app; a Gradle run has none.
-  val version = System.getProperty("jpackage.app-version") ?: "dev"
+  // jpackage sets the version in the installed app; a Gradle run reads -Ddashlink.version.
+  val version =
+    System.getProperty("jpackage.app-version")
+      ?: System.getProperty("dashlink.version")
+      ?: "0.1.12"
   DiagnosticsManager.initialize(
     DiagnosticsConfig("DashLink", version, "raghavsatyadev/DashLink"),
     DesktopDiagnosticsPlatform(name),
@@ -64,6 +67,7 @@ fun main() {
   val offload = desktopOffload(link, dev) { title, body -> notify(title, body) }
   val sync = desktopSync(dataDir, dev, link, offload)
   val apkPush = DesktopApkPusher(link)
+  val updates = DesktopGitHubUpdater(currentVersion = version, cacheDir = File(dataDir, "updates"))
   val exporter = FfmpegExporter()
   val faceDetector = YuNetFaceDetector.create()
   val tray =
@@ -131,6 +135,7 @@ fun main() {
               platform = AppPlatform.Desktop,
               prefs = prefs,
               versionName = version,
+              updates = updates,
               onFirstContent = { StartupLog.firstContentDrawn() },
               wrapTheme = false,
               link = link,
